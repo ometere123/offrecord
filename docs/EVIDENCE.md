@@ -201,6 +201,15 @@ Both quotes are real, and neither was ever paid. Asked without a key on 26 Decem
 - /tip refuses fetch, beacon, image, WebSocket, iframe, WebRTC and more, and leaves nothing in storage
 - /claim refuses fetch, beacon, image, WebSocket, iframe, WebRTC and more, and leaves nothing in storage
 
+## The live practice line on real devices
+
+The practice line on the live site, from start to finish, over the real Nym network. The owner ran it by hand on their own devices. A time that nobody measured is not shown.
+
+| Device | Date | Line opened after | Result |
+| --- | --- | --- | --- |
+| iPhone, Chrome (Safari's engine), home Wi-Fi | 26 December 2026 | 45 s on /tip. Not timed on /claim | Passed. Sealed tip, approval, claim with the code, and the locked part opened. It ended with “Simulated” and “Nothing was saved here.” |
+| Laptop, Chrome | 26 December 2026 | Not timed | Passed |
+
 ## A robot on the live practice line
 
 | Way | Result |

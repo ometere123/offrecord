@@ -38,7 +38,14 @@ In a real browser, both `/tip` and `/claim` refuse a direct `fetch`, `XMLHttpReq
 
 ## Runs over the real Nym network
 
-Gate 1, 26 December 2026, on the owner’s own devices. The ones that failed are here too.
+The practice line on the live site, from start to finish, over the real Nym network. The owner ran it by hand on their own devices. A time that nobody measured is not shown.
+
+| Device | Date | Line opened after | Result |
+| --- | --- | --- | --- |
+| iPhone, Chrome (Safari's engine), home Wi-Fi | 26 December 2026 | 45 s on /tip. Not timed on /claim | Passed. Sealed tip, approval, claim with the code, and the locked part opened. It ended with “Simulated” and “Nothing was saved here.” |
+| Laptop, Chrome | 26 December 2026 | Not timed | Passed |
+
+Before the site was finished, only the line itself was tested, on a test page. This was Gate 1, 26 December 2026, on the owner’s own devices. The runs that failed are here too.
 
 | Device | Line opened after | Through Nym | Direct calls |
 | --- | --- | --- | --- |

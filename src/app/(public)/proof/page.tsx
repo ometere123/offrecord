@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { LIMITS, THREATS, WHO } from '../../../facts';
 import { DIRECT, FLOWS } from '../../../net/flows';
-import { cases, deployed, gate1, ORDINARY, PRIVATE, ROBOT, robotWords, ROUTES, savedDay, TESTS, WAITING } from '../../../saved';
+import { cases, deployed, devices, gate1, ORDINARY, PRIVATE, ROBOT, robotWords, ROUTES, savedDay, TESTS, WAITING } from '../../../saved';
 import { sourceAt, COMMIT, NETWORKS, SOURCE } from '../../../settings';
 import { Frame } from '../../../ui/frame';
 import { Table } from '../../../ui/table';
@@ -44,7 +44,9 @@ export default function Proof() {
         <section id="routing" className="part"><h2>Routing report</h2><p className="lead">Everything that a tipster’s page sends, and the way it goes.</p>
           <h3>Through Nym</h3><Table name="Through Nym" head={['What the page does', 'To', 'What that server learns']} rows={Object.values(FLOWS).map((f) => [f.does, host(f.hosts), f.tells])} />
           <h3>Direct connections that remain, and why</h3><Table name="Direct connections" head={['What happens', 'To', 'Why']} rows={DIRECT.map((d) => [d.does, d.to, d.why])} />
-          <h3>Runs on real devices</h3><p className="soft">Our Gate 1 runs over the real Nym network, {savedDay(gate1.date)}. The ones that failed are here too.</p>
+          <h3>Runs on real devices</h3><p className="soft">The practice line on this site, from start to finish, over the real Nym network. We ran it by hand on our own devices. A time that nobody measured is not shown.</p>
+          <Table name="Runs on real devices" head={['Device', 'Date', 'Line opened after', 'Result']} rows={devices.runs.map((r) => [r.device, savedDay(r.date), r.opened, r.result])} />
+          <p className="soft">Before the site was finished, we tested only the line itself, on a test page, {savedDay(gate1.date)}. The runs that failed are here too.</p>
           <Table name="Gate 1 runs" head={['Device', 'Line opened after', 'Through Nym', 'Direct calls']} rows={gate1.runs.map((r) => [r.device, r.opened, r.through, r.direct])} />
           <h3>Speed, with Nym and without</h3>
           {ROUTES.length ? ROUTES.map((r) => <div key={r.date + r.device}><p className="soft">{r.device}, {savedDay(r.date)}. The line opened in {r.opened.middle} s, worst {r.opened.worst} s, and {r.opened.failed} of {r.opened.runs} did not open. An outside service saw {r.outside.nym} with Nym and {r.outside.direct} without.</p><Table name="Speed" head={['Flow', 'Through Nym', 'Direct']} rows={r.speeds.map((s) => [s.flow, speed(s.nym), speed(s.direct)])} /></div>) : <p className="soft">Not measured yet. These numbers come from <code>npm run report</code>, over the real Nym network. We will not show any before that run.</p>}
