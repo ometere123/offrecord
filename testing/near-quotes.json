@@ -1,0 +1,92 @@
+{
+ "about": "Two genuine quotes from NEAR, never funded, for the public test code in vector.json. The ZEC addresses are made from random bytes, so nobody can spend from them. The tests set every clock to \"at\".",
+ "at": 1798310406,
+ "code": "000G-40R4-0M30-E209-185G-R38E-1WZX",
+ "quotes": [
+  {
+   "quote": {
+    "amountIn": "5000000000000000000",
+    "amountInFormatted": "5.0",
+    "amountInUsd": "4.996485000000",
+    "minAmountIn": "5000000000000000000",
+    "amountOut": "582334",
+    "amountOutFormatted": "0.00582334",
+    "amountOutUsd": "4.708985657600",
+    "minAmountOut": "570687",
+    "timeEstimate": 152,
+    "refundFee": "10007034947081429",
+    "withdrawFee": "32000",
+    "deadline": "2026-12-29T19:10:06.000Z",
+    "timeWhenInactive": "2026-12-29T19:10:06.000Z",
+    "depositAddress": "0x422C6CA8F1ef25fcDCB6F8051d1105790b18bd48"
+   },
+   "quoteRequest": {
+    "dry": false,
+    "depositMode": "SIMPLE",
+    "swapType": "EXACT_INPUT",
+    "slippageTolerance": 200,
+    "originAsset": "nep141:bnb-0x55d398326f99059ff775485246999027b3197955.omdep.near",
+    "depositType": "ORIGIN_CHAIN",
+    "destinationAsset": "nep141:zec.omft.near",
+    "amount": "5000000000000000000",
+    "refundTo": "0xAa66160f52F236f5f8184c49805F1264002871Ff",
+    "refundType": "ORIGIN_CHAIN",
+    "recipient": "u1z57ahaac05kvtlckzr2ht20psahkazgwjzp5udgluwxcjkl8f8egqcmfkwvvttylj4a34epkcftutvw5xsqgndfrqhc4xvu5mcsmn4pt",
+    "connectedWallets": [
+     "0xe3B3dbf0E1e23c959F4437c28cc41B87AcCAc0F4"
+    ],
+    "recipientType": "DESTINATION_CHAIN",
+    "deadline": "2026-12-26T19:10:06.000Z",
+    "confidentiality": "basic",
+    "quoteWaitingTimeMs": 0,
+    "insured": false,
+    "appFees": []
+   },
+   "signature": "ed25519:5wHhQPkve7j8dq2rNA2m4UfbQwcBAGVepRtYRngUyEqfVfQrdUtecEsU7kHEtFoxtrzFGNumAy36Da4wbAgMUKe9",
+   "timestamp": "2026-12-26T18:40:06.518Z"
+  },
+  {
+   "quote": {
+    "amountIn": "5000000000000000000",
+    "amountInFormatted": "5.0",
+    "amountInUsd": "4.996485000000",
+    "minAmountIn": "5000000000000000000",
+    "amountOut": "582334",
+    "amountOutFormatted": "0.00582334",
+    "amountOutUsd": "4.708985657600",
+    "minAmountOut": "570687",
+    "timeEstimate": 152,
+    "refundFee": "10007034947081429",
+    "withdrawFee": "32000",
+    "deadline": "2026-12-29T19:10:06.000Z",
+    "timeWhenInactive": "2026-12-29T19:10:06.000Z",
+    "depositAddress": "0xf53E2008937697A93D1A96d2A59c001cB3d9337A"
+   },
+   "quoteRequest": {
+    "dry": false,
+    "depositMode": "SIMPLE",
+    "swapType": "EXACT_INPUT",
+    "slippageTolerance": 200,
+    "originAsset": "nep141:bnb-0x55d398326f99059ff775485246999027b3197955.omdep.near",
+    "depositType": "ORIGIN_CHAIN",
+    "destinationAsset": "nep141:zec.omft.near",
+    "amount": "5000000000000000000",
+    "refundTo": "0xAa66160f52F236f5f8184c49805F1264002871Ff",
+    "refundType": "ORIGIN_CHAIN",
+    "recipient": "u19xzpyf285fx04cec3ek0cxdkz9klz3fvwkd0yrgkhttlvmefsxx2ef7eg608cdw8jlmujuns3zeahcud5ex7ktf4qzmqh2l30swtt959",
+    "connectedWallets": [
+     "0xe3B3dbf0E1e23c959F4437c28cc41B87AcCAc0F4"
+    ],
+    "recipientType": "DESTINATION_CHAIN",
+    "deadline": "2026-12-26T19:10:06.000Z",
+    "confidentiality": "basic",
+    "quoteWaitingTimeMs": 0,
+    "insured": false,
+    "appFees": []
+   },
+   "signature": "ed25519:2WjQBjQpJFpdJ7Vepzu2iydmLgfkn9vJxUbePbAsvbkkEXgvXHH8PB18vdyi4EJc56Xkw3sUBfYNyzvXnFHoVZFT",
+   "timestamp": "2026-12-26T18:40:06.532Z"
+  }
+ ],
+ "ordinary": "0x56F387eB9c3187959aD2fd023caaDA3D5C40a380"
+}
