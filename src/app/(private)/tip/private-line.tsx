@@ -9,6 +9,7 @@ const MAINNET = [['BNB Chain server A', 'https://bsc-dataseed.bnbchain.org'], ['
 const TESTNET = [['BNB testnet server A', 'https://bsc-testnet-dataseed.bnbchain.org'], ['BNB testnet server B', 'https://bsc-testnet-rpc.publicnode.com']] as const;
 const STEPS = 10; // Six requests through the line, three direct calls, then closing the line and checking storage.
 const FAILED = 'The private line did not open. Nothing was sent. Try again.';
+const BLOCKED = 'This network may be blocking the private line. Try a different network, such as home Wi-Fi or mobile data, or turn on a VPN.'; // The same words as in line.ts.
 const chainQuestion = '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}';
 
 function device() {
@@ -61,7 +62,7 @@ export function PrivateLine() {
     const from = performance.now();
     if (!(await connect())) {
       note('Private line', `did not open in ${tries.length} attempts, ${secs(from)} in all`); problem(`No private line after ${tries.length} attempts. Last one: ${tries.at(-1)!.text}`);
-      say('FAIL', `the private line did not open in ${tries.length} attempts. No test was sent.`); return { words: FAILED, again: true };
+      say('FAIL', `the private line did not open in ${tries.length} attempts. No test was sent.`); return { words: tries.at(-1)!.text.includes(BLOCKED) ? `${FAILED} ${BLOCKED}` : FAILED, again: true };
     }
     say('PASS', `private line open and proven on attempt ${tries.length} of ${ATTEMPTS}, ${secs(from)} in all`);
     const ask = async (name: string, url: string, good: (status: number, body: string) => string | false, init: RequestInit = {}, retries = 0): Promise<string> => {
