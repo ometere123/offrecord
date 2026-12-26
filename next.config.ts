@@ -5,6 +5,8 @@ const publicPolicy = "default-src 'none'; script-src 'self' 'unsafe-inline'; sty
 
 const config: NextConfig = {
   poweredByHeader: false,
+  distDir: process.env.TEST_DIST || '.next', // The browser tests build into their own folder.
+  experimental: { globalNotFound: true }, // The site has two root layouts, so a missing page needs its own.
   turbopack: { root: import.meta.dirname },
   headers: async () => [
     { source: '/(.*)', headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }, { key: 'X-Content-Type-Options', value: 'nosniff' }, { key: 'X-Robots-Tag', value: 'noindex, nofollow' }] },

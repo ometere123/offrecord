@@ -1,16 +1,10 @@
 import type { Metadata, Viewport } from 'next';
-import localFont from 'next/font/local';
 import type { ReactNode } from 'react';
+import { fonts } from '../../ui/fonts';
+import '../../ui/base.css';
 import './public.css';
 
-export const metadata: Metadata = { title: 'Offrecord' };
-export const viewport: Viewport = { width: 'device-width', initialScale: 1, colorScheme: 'light' };
+export const metadata: Metadata = { title: 'Offrecord: get paid without giving a name', description: 'Companies lock a reward in public. You send what you know, sealed. You get paid without giving a name.' };
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, colorScheme: 'light', themeColor: '#0a0b10' };
 
-// Served from our own address. A font from another site would tell that site someone opened the page.
-const serif = localFont({ src: '../../../node_modules/@fontsource-variable/source-serif-4/files/source-serif-4-latin-opsz-normal.woff2', weight: '200 900', variable: '--serif', fallback: ['Georgia', 'serif'] });
-const sans = localFont({ src: '../../../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2', weight: '100 900', variable: '--sans', fallback: ['system-ui', 'sans-serif'] });
-const mono = localFont({ src: '../../../node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2', weight: '500', variable: '--mono', fallback: ['ui-monospace', 'monospace'] });
-
-export default function PublicLayout({ children }: { children: ReactNode }) {
-  return <html lang="en" className={`${serif.variable} ${sans.variable} ${mono.variable}`}><body>{children}</body></html>;
-}
+export default function PublicLayout({ children }: { children: ReactNode }) { return <html lang="en" className={fonts}><body>{children}</body></html>; }
