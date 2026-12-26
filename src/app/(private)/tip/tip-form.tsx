@@ -1,6 +1,7 @@
 'use client';
 // Send a tip, start to finish. The code is shown and confirmed before anything is sent, so nobody ends up with a sent tip and no code.
 import { useEffect, useRef, useState } from 'react';
+import { useTyped } from '../../../ui/typed';
 import type { ListedCase } from '../../../net/cases';
 import { fromHex, toHex } from '../../../core/bytes';
 import { keysFrom, newCode, readCode } from '../../../core/code';
@@ -8,7 +9,7 @@ import { MAX_LOCKED, MAX_MESSAGE, seal } from '../../../core/envelope';
 import { makeStamp } from '../../../core/stamp';
 import { NO_LOCK, State } from '../../../abi';
 import { practiceSeal } from '../../../api';
-import { COVER, networkOf, SOURCE, type Hex, type Line } from '../../../settings';
+import { COVER, networkOf, sourceAt, type Hex, type Line } from '../../../settings';
 import { bytes, day, short, usdt } from '../../../words';
 import { LinePanel, useLine, type Calls } from '../use-line';
 
@@ -25,6 +26,7 @@ export function TipForm({ line: which, cases, down }: { line: Line; cases: Liste
   const [resting, setResting] = useState(false), [transaction, setTransaction] = useState(''), [practice, setPractice] = useState<Practice>({ state: 'waiting' }), [freshCase, setFreshCase] = useState(0);
   const busy = useRef(false), sealed = useRef<Sealed | null>(null), fresh = useRef<Promise<number> | null>(null), codeAt = useRef<HTMLHeadingElement>(null), doneAt = useRef<HTMLHeadingElement>(null);
   const line = useLine((calls) => { if (practising) void practiceCase(calls).catch(() => {}); });
+  useTyped({ case: (v) => setPicked(Number(v)), message: setMessage, locked: setLocked });
   useEffect(() => { if (step === 'code') codeAt.current?.focus(); if (step === 'sent') doneAt.current?.focus(); }, [step]);
 
   /** A fresh practice case for this visit, asked for once. */
@@ -146,7 +148,7 @@ export function TipForm({ line: which, cases, down }: { line: Line; cases: Liste
           <p role="alert">{bad || 'We can’t see it on BNB Chain. It may still be on its way.'} Your code stays the same.</p>
           <p className="row"><button type="button" onClick={prepare} disabled={line.state !== 'open'}>Send it again</button></p>
           <p className="hint">Sending again is safe. The contract takes one tip for each code.</p>
-          {resting && sealed.current && <details><summary>Post the sealed tip yourself</summary><p>Anyone can post it. Open the <a href={`${on.explorer}/address/${on.contract}#writeContract`} rel="noreferrer">contract on BscScan</a> from another wallet and connection, choose <strong>postTip</strong>, and paste these four values. Whoever posts it can’t read it, but BscScan and that wallet will see who posted it. <a href={`${SOURCE}#post-a-tip-without-our-server`} rel="noreferrer">How it works</a></p><textarea className="copy-me" rows={6} readOnly aria-label="The four values" value={[sealed.current.tip.caseId, sealed.current.tip.claimKey, sealed.current.tip.lockHash, sealed.current.tip.envelope].join('\n\n')} /></details>}
+          {resting && sealed.current && <details><summary>Post the sealed tip yourself</summary><p>Anyone can post it. Open the <a href={`${on.explorer}/address/${on.contract}#writeContract`} rel="noreferrer">contract on BscScan</a> from another wallet and connection, choose <strong>postTip</strong>, and paste these four values. Whoever posts it can’t read it, but BscScan and that wallet will see who posted it. <a href={sourceAt('README.md#post-a-tip-without-our-server')} rel="noreferrer">How it works</a></p><textarea className="copy-me" rows={6} readOnly aria-label="The four values" value={[sealed.current.tip.caseId, sealed.current.tip.claimKey, sealed.current.tip.lockHash, sealed.current.tip.envelope].join('\n\n')} /></details>}
         </section>
       )}
       {step === 'sent' && (

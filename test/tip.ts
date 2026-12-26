@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
 import { API_ORIGIN } from '../src/settings.ts';
 import { names, open, type Browser } from '../testing/browsers.ts';
+import { goAround } from '../testing/go-around.ts';
 import { World, type Asked } from '../testing/world.ts';
 
 const TIP = 'What do you know?', codeOn = (b: Browser) => b.run(() => document.querySelector('[data-code]')!.textContent) as Promise<string>;
@@ -19,6 +20,11 @@ for (const name of names) void describe(`Send a tip, ${name}`, () => {
     w.plans = [deadLine, deadLine, deadLine]; await w.visit(b, '/tip'); await b.fill(TIP, 'Half-written.'); await b.press('Open a private line'); await b.see('The private line did not open. Nothing was sent. Try again.', 30_000); await b.see('Attempt 3 of 3');
     assert.equal(w.asked.length + w.direct.length, 0); assert.equal(await b.run(() => [...document.querySelectorAll('button')].find((x) => x.textContent === 'Seal my tip')!.disabled), true); assert.equal(await b.run(() => (document.getElementById('message') as HTMLTextAreaElement).value), 'Half-written.');
     assert.equal(new Set(w.openings.map((o) => o.name)).size, 3); assert.equal(new Set(w.openings.map((o) => o.password)).size, 3); await b.press('Open a private line'); await b.see('Private line open.'); // The fourth works, without a reload.
+  });
+
+  void it('what is typed before the page has finished loading is kept', async () => {
+    let arrive = () => {}; w.slow = new Promise<void>((yes) => { arrive = yes; }); setTimeout(arrive, 2500); const going = b.go(`${w.base}/tip`); await b.fill(TIP, 'Typed early.'); arrive(); await going; w.slow = undefined;
+    await b.see('12 of'); assert.equal(await b.run(() => (document.getElementById('message') as HTMLTextAreaElement).value), 'Typed early.');
   });
 
   void it('two different inbox keys stop the tip', async () => {
@@ -44,14 +50,7 @@ for (const name of names) void describe(`Send a tip, ${name}`, () => {
 
   for (const path of ['/tip', '/claim']) void it(`${path} refuses fetch, beacon, image, WebSocket, iframe, WebRTC and more, and leaves nothing in storage`, async () => {
     await w.visit(b, path); const before = w.direct.length;
-    const r = (await b.run(async (api: string) => {
-      const out: Record<string, string> = {}, blocked: string[] = [], z = (ms: number) => new Promise((y) => setTimeout(y, ms)); document.addEventListener('securitypolicyviolation', (e) => blocked.push(e.effectiveDirective));
-      const t = async (n: string, f: () => unknown) => { try { const v = await f(); out[n] = v === false ? 'refused' : 'WENT THROUGH'; } catch { out[n] = 'refused'; } };
-      await t('fetch', () => fetch(api)); await t('XMLHttpRequest', () => new XMLHttpRequest()); await t('sendBeacon', () => navigator.sendBeacon(api, 'x')); await t('EventSource', () => new EventSource(api)); await t('WebSocket', () => new WebSocket('wss://example.com')); await t('WebRTC', () => new (window as any).RTCPeerConnection());
-      const frame = document.createElement('iframe'); document.body.append(frame); await t('fetch from a blank frame', () => (frame.contentWindow as any).fetch(api)); await t('image', () => new Promise((y, n) => { const i = new Image(); i.onload = y; i.onerror = n; i.src = `${api}/x.png`; }));
-      const f2 = document.createElement('iframe'); f2.src = api; document.body.append(f2); const s = document.createElement('script'); s.src = `${api}/x.js`; document.body.append(s); const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = `${api}/x.css`; document.head.append(l); const p = document.createElement('link'); p.rel = 'prefetch'; p.href = `${api}/y`; document.head.append(p);
-      const form = document.createElement('form'); form.action = api; form.method = 'post'; form.target = 'x'; document.body.append(form); form.submit(); await z(700); frame.remove(); f2.remove(); return { out, blocked: [...new Set(blocked)] };
-    }, API_ORIGIN)) as { out: Record<string, string>; blocked: string[] };
+    const r = (await b.run(goAround, API_ORIGIN)) as { out: Record<string, string>; blocked: string[] };
     for (const [how, what] of Object.entries(r.out)) assert.equal(what, 'refused', how); for (const d of ['img-src', 'script-src-elem', 'style-src-elem', 'form-action']) assert.ok(r.blocked.includes(d), `${d} in ${r.blocked}`); assert.equal(w.direct.length, before, `it reached ${w.direct.map((a) => a.url)}`);
     assert.deepEqual(await b.run(async () => [(await indexedDB.databases()).length, Object.keys(localStorage).length, Object.keys(sessionStorage).length, document.cookie]), [0, 0, 0, '']);
   });

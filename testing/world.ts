@@ -35,6 +35,8 @@ export class World {
   base = ''; asked: Asked[] = []; direct: Asked[] = []; plans: Plan[] = []; openings: { name: string; password: string; secure: boolean }[] = []; #servers: Server[] = []; #next?: ChildProcess; #shift = 0; #now = Date.now;
   /** A test can put its own answer in front of the real one. Return undefined to let the request through. "lost" means the line died and no answer came back. */
   meddle: ((a: Asked) => Promise<{ status: number; body: string } | 'lost' | undefined> | { status: number; body: string } | 'lost' | undefined) | undefined;
+  /** While this is waiting, the page's own code has not arrived yet, as on a slow phone. */
+  slow: Promise<unknown> | undefined;
   /** What NEAR's service answers. The tests change it. */
   near: { quote: (body: any) => { status: number; json: unknown }; status: (address: string, withKey: boolean) => { status: number; json: unknown } } = { quote: () => ({ status: 500, json: {} }), status: () => ({ status: 404, json: { message: 'not found' } }) };
 
@@ -114,7 +116,7 @@ export class World {
     this.#next = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-H', '127.0.0.1', '-p', String(app)], { env: { ...process.env, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', TEST_DIST: DIST, TEST_CHAIN: `http://127.0.0.1:${rpc}`, TEST_CLOCK_SHIFT: String(Math.round(this.#shift)), NODE_OPTIONS: `--import=./testing/redirect.mjs` }, stdio: 'ignore' });
     const standIn = Buffer.from(`/* rollup-plugin-web-worker-loader */\n${readFileSync('testing/nym-stand-in.js', 'utf8')}`).toString('base64'), kept = new Map<string, Buffer>();
     // Everything from the site passes through unchanged, except that Nym's own worker code is swapped for the stand-in.
-    const front = await listen(createServer((q, s) => { httpGet({ host: '127.0.0.1', port: app, path: q.url, headers: { host: q.headers.host ?? '', 'accept-encoding': 'identity' } }, (r) => { const parts: Buffer[] = []; r.on('data', (d) => parts.push(d)); r.on('end', () => {
+    const front = await listen(createServer((q, s) => { httpGet({ host: '127.0.0.1', port: app, path: q.url, headers: { host: q.headers.host ?? '', 'accept-encoding': 'identity' } }, (r) => { const parts: Buffer[] = []; r.on('data', (d) => parts.push(d)); r.on('end', async () => { if (/\.js(\?|$)/.test(q.url!)) await this.slow;
       let b = Buffer.concat(parts); const h = { ...r.headers }; delete h['content-length']; delete h['transfer-encoding'];
       if (b.length > 5e6) { let made = kept.get(q.url!); if (!made) { const t = b.toString('utf8'), i = t.indexOf('Lyogcm9sbHVw'); if (i >= 0) { let j = i; while (/[A-Za-z0-9+/=]/.test(t[j])) j++; made = Buffer.from(t.slice(0, i) + standIn + t.slice(j)); kept.set(q.url!, made); } } b = made ?? b; }
       s.writeHead(r.statusCode!, h); s.end(b); }); }).on('error', () => { s.writeHead(502); s.end(); }); }));
@@ -125,7 +127,7 @@ export class World {
     await b.outside((a) => this.directly(a)); await b.go(this.base + path);
     await b.run((shift: number) => { const w = window as any, c = new BroadcastChannel('offrecord-test'); w.__asks = []; c.onmessage = (e: MessageEvent) => { if (e.data.id) w.__asks.push(e.data); }; w.__tell = (a: unknown) => c.postMessage(a); if (shift) { const now = Date.now; Date.now = () => now() + shift; } return true; }, Math.round(this.#shift));
     if (wallet) await b.run(() => { const w = window as any, back = new Map(); new BroadcastChannel('offrecord-test').onmessage = (e) => { const f = back.get(e.data.answer); if (f) e.data.error ? f[1](new Error(e.data.error)) : f[0](e.data.value); };
-      w.dispatchEvent(new CustomEvent('eip6963:announceProvider', { detail: { info: { uuid: 'test', name: 'Test Wallet' }, provider: { request: (q: unknown) => new Promise((yes, no) => { const id = crypto.randomUUID(); back.set(id, [yes, no]); w.__asks.push({ id, wallet: q }); }) } } })); return true; });
+      const announce = () => w.dispatchEvent(new CustomEvent('eip6963:announceProvider', { detail: { info: { uuid: 'test', name: 'Test Wallet' }, provider: { request: (q: unknown) => new Promise((yes, no) => { const id = crypto.randomUUID(); back.set(id, [yes, no]); w.__asks.push({ id, wallet: q }); }) } } })); w.addEventListener('eip6963:requestProvider', announce); announce(); return true; });
     const mine = Symbol(); b.playing = mine; void (async () => { while (b.playing === mine) { let asks: any[] = []; try { asks = (await b.run(() => (window as any).__asks?.splice(0) ?? [])) as any[]; } catch { if (b.playing !== mine) return; }
       for (const a of asks) { if (a.opening) { this.openings.push(a.opening); await b.run((x: unknown) => (window as any).__tell(x), { answer: a.id, plan: this.plans.shift() ?? {} }); } else if (a.wallet) void this.wallet(wallet!, a.wallet).then((value) => ({ value }), (e) => ({ error: String(e.message) })).then((r) => b.run((x: unknown) => (window as any).__tell(x), { answer: a.id, ...r })); else void this.throughNym({ url: a.url, init: a.init }).catch((e) => ({ status: 599, body: String(e) })).then((r) => b.run((x: unknown) => (window as any).__tell?.(x), { answer: a.id, ...r })).catch(() => {}); } await pause(25); } })();
   }

@@ -2,6 +2,7 @@
 // The company's desk: open a case, read sealed tips, approve one, and see the locked part once it is claimed. Sealed tips are opened in this browser only.
 import { x25519 } from '@noble/curves/ed25519.js';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useTyped } from '../../../ui/typed';
 import { encodeFunctionData, isAddress, parseEther, stringToHex, type Hex } from 'viem';
 import { OFFRECORD, State, TOKEN } from '../../../abi';
 import { fromHex, toHex } from '../../../core/bytes';
@@ -32,6 +33,7 @@ export function Desk() {
   const refresh = async (address: Hex) => { const mine = await casesOf(on, address); setCases(mine); setRecord({ who: address, cases: mine }); };
 
   const connect = (wallet: Wallet) => once('Waiting for your wallet.', async () => { const address = await accountOf(wallet); await switchTo(wallet, on); secret.current = null; setHasKey(false); setMe({ wallet, address, ...(await money(address)) }); await refresh(address); });
+  useTyped({ who: setLook });
   useEffect(() => { if (!me) return; const p = me.wallet.provider, reset = () => { secret.current = null; setHasKey(false); setMe(null); setCases(null); setBad('Your wallet changed its account or network. Connect again.'); }; p.on?.('accountsChanged', reset); p.on?.('chainChanged', reset); return () => { p.removeListener?.('accountsChanged', reset); p.removeListener?.('chainChanged', reset); }; }, [me?.address, me?.wallet]);
 
   /** The signature makes the key. If the same wallet signs the same words differently, the key could never be made again, so it is refused. */

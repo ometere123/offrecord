@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { encodeFunctionData, parseEther } from 'viem';
-import { ask, read, TOKEN } from '../src/abi.ts';
+import { ask, OFFRECORD, read, TOKEN } from '../src/abi.ts';
 import { fromHex, toHex } from '../src/core/bytes.ts';
 import { claimTypedData } from '../src/core/claim.ts';
 import { keysFrom, newCode, readCode } from '../src/core/code.ts';
@@ -22,7 +22,7 @@ void describe('The company desk', () => {
       const thief = keysFrom(readCode(newCode())), copy = { ...t.body, claimKey: thief.account.address, stamp: makeStamp(caseId, thief.account.address, fromHex(t.body.envelope)) }; assert.equal((await w.api('tip', copy)).status, 200, 'the contract can’t tell a copy, so it is stored');
       await w.visit(b, '/desk', 56); await b.press('Connect Test Wallet'); await b.see('Sign to open your inbox, and the tips open here.'); await b.press('Sign to open my inbox'); await b.see('It was changed from the control room.'); await b.see('Ignored: altered or copied'); await b.see('The locked part is shut.');
       await b.press('Approve this tip'); await b.press('Yes, approve it'); await b.see('Its writer has 90 days to claim.', 30_000); assert.equal((await w.status(56, t.code)).case.state, 2);
-      const until = Math.floor(Date.now() / 1000) + 1200, payTo = '0x00000000000000000000000000000000000000aa', lockKey = toHex(t.keys.lockKey), signature = await t.keys.account.signTypedData(claimTypedData(56, on.contract, { tipId, payTo, validUntil: until, lockKey })); assert.equal((await w.api('claim', { chain: 56, tipId, payTo, validUntil: until, lockKey, signature })).status, 200);
+      const until = Math.floor(Date.now() / 1000) + 1200, payTo = '0x00000000000000000000000000000000000000aa', lockKey = toHex(t.keys.lockKey), signature = await t.keys.account.signTypedData(claimTypedData(56, on.contract, { tipId, payTo, validUntil: until, lockKey })); assert.equal((await w.api('claim', { chain: 56, tipId, payTo, validUntil: until, lockKey, signature })).status, 409, 'our API only pays addresses that NEAR gave it'); await w.send(56, w.company, on.contract, encodeFunctionData({ abi: OFFRECORD, functionName: 'claim', args: [tipId, payTo, until, lockKey, signature] })); // Anyone may send a signed claim to the contract itself.
       await w.visit(b, '/desk', 56); await b.press('Connect Test Wallet'); await b.press('Sign to open my inbox'); await b.see('Opened when the tipster claimed'); await b.see('Camera 4, 21:14.'); await b.see('Rewards released');
       const hosts = new Set(w.direct.map((a) => new URL(a.url).origin)); for (const h of hosts) assert.ok(on.servers.includes(h), h);
       assert.equal(await b.run(() => document.documentElement.scrollWidth - innerWidth), 0);

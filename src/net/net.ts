@@ -124,15 +124,15 @@ async function replace(dead: number): Promise<boolean> { if (dead === lineNumber
  *  Reading: if the line has died, opens a new one and asks again.
  *  Writing: is sent once. If no answer comes back it throws Unsure, and the caller has to look whether it landed. */
 export async function net(flow: Flow, url: string, init: { method?: string; body?: string } = {}, ms = 60_000): Promise<{ status: number; body: string }> {
-  const rule = mayReach(flow, url);
+  const rule = mayReach(flow, url), from = performance.now(), timed = (how = '') => void performance.measure(`offrecord:${flow}${how}`, { start: from }); // Kept in this tab's memory only. "npm run report" reads it.
   if (!up) { if (!mending) throw new NoLine('no private line is open'); if (!(await openLine())) throw new NoLine('the private line did not come back'); }
   for (let again = 0; ; again++) {
     const mine = lineNumber, stop = new AbortController();
-    try { return await Promise.race([get(flow, url, { method: init.method ?? 'GET', ...(init.body ? { body: init.body, headers: { 'content-type': 'application/json' } } : {}), signal: stop.signal }), untilLost(stop.signal), after(ms, `no answer in ${ms / 1000} seconds`)]); }
+    try { const r = await Promise.race([get(flow, url, { method: init.method ?? 'GET', ...(init.body ? { body: init.body, headers: { 'content-type': 'application/json' } } : {}), signal: stop.signal }), untilLost(stop.signal), after(ms, `no answer in ${ms / 1000} seconds`)]); timed(); return r; }
     catch (e) {
-      stop.abort(); if (rule.writes) throw new Unsure(tidy(e));
+      stop.abort(); if (rule.writes) { timed(':failed'); throw new Unsure(tidy(e)); }
       let lost = e instanceof LineLost || mine !== lineNumber; if (!lost) try { await prove(); } catch { lost = true; }
-      if (!lost || again >= 2) throw e;
+      if (!lost || again >= 2) { timed(':failed'); throw e; }
       if (!(await replace(mine))) throw new NoLine('the private line was lost, and three new attempts failed');
     } finally { stop.abort(); }
   }

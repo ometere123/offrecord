@@ -1,6 +1,7 @@
 'use client';
 // Claim with the code alone, from any device. The page checks everything itself before it signs, and it never says more than it has seen.
 import { useEffect, useRef, useState } from 'react';
+import { useTyped } from '../../../ui/typed';
 import { toHex } from '../../../core/bytes';
 import { claimTypedData } from '../../../core/claim';
 import { keysFrom, readCode } from '../../../core/code';
@@ -27,6 +28,7 @@ export function ClaimForm({ line: which }: { line: Line }) {
   const [payout, setPayout] = useState<Payout | null>(null), [retrying, setRetrying] = useState(false), [arrived, setArrived] = useState(false), [read, setRead] = useState<Read | null>(null), [noir, setNoir] = useState('');
   const keys = useRef<Keys | null>(null), busy = useRef(false), watching = useRef(0), statusAt = useRef<HTMLHeadingElement>(null);
   const line = useLine(() => {});
+  useTyped({ code: setCode });
   useEffect(() => () => { watching.current++; }, []);
   useEffect(() => { if (status || unclear) statusAt.current?.focus(); }, [status?.tipId, unclear, arrived]);
 
