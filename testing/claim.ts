@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, it } from 'node:test';
 import { encodeAbiParameters, encodeFunctionData, parseEther, type Hex } from 'viem';
-import { TOKEN } from '../src/abi.ts';
+import { OFFRECORD, TOKEN } from '../src/abi.ts';
 import { requestText } from '../src/api.ts';
 import { toHex } from '../src/core/bytes.ts';
 import { claimTypedData } from '../src/core/claim.ts';
@@ -20,13 +20,14 @@ const TERMS = 'I’m not in a restricted country or on a sanctions list. I under
 export const claimTests = (name: string) => void describe(`Claim, ${name}`, () => {
   let w: World, b: Browser, words: Record<string, string>, asked: string[], tipId = 0; const claims = () => w.asked.filter((a) => a.url.endsWith('/v1/claim')).length;
   // Each test gets its own world, because the saved quotes belong to one code, and the contract takes a code once.
-  beforeEach(async () => {
-    w = await World.start(saved.at + 20); await w.site(); words = Object.fromEntries([...saved.quotes.map((q) => q.quote.depositAddress), saved.ordinary].map((a) => [a, 'PENDING_DEPOSIT'])); asked = [];
+  const begin = async (at = saved.at + 20) => {
+    w = await World.start(at); await w.site(); words = Object.fromEntries([...saved.quotes.map((q) => q.quote.depositAddress), saved.ordinary].map((a) => [a, 'PENDING_DEPOSIT'])); asked = [];
     const secret = new Set(saved.quotes.map((q) => q.quote.depositAddress));
     // NEAR answers only what it really signed: this address with exactly this amount.
     w.near = { quote: (q) => { if (!q.confidentiality) return { status: 201, json: { quote: { depositAddress: saved.ordinary } } }; asked.push(q.amount); const json = saved.quotes.find((x) => x.quoteRequest.recipient === q.recipient && x.quoteRequest.amount === q.amount); return json ? { status: 201, json } : { status: 400, json: { message: 'no saved quote for that' } }; }, status: (a, key) => (words[a] && (key || !secret.has(a)) ? { status: 200, json: { status: words[a], swapDetails: words[a] === 'SUCCESS' ? { amountOutFormatted: first.quote.amountOutFormatted, destinationChainTxHashes: [{ hash: 'ab'.repeat(32) }] } : {} } } : { status: 404, json: { message: 'Deposit address not found' } }) };
     const caseId = await w.openCase(56), t = await w.sealed(56, caseId, saved.code); tipId = ((await w.api('tip', t.body)).body as { tipId: number }).tipId; await w.approve(56, tipId); b = await open(name, { width: 360 });
-  });
+  };
+  beforeEach(() => begin());
   const done = async () => { await b.close(); await w.stop(); };
   const enter = async () => { await w.visit(b, '/claim'); await b.press('Open a private line'); await b.fill('Enter your callback code', saved.code); await b.see('Private line open.'); await b.press('Check my code'); };
   const quoted = async (zec = first.quoteRequest.recipient) => { await b.fill(ZEC, ''); await b.fill(ZEC, zec); await b.press('Get a quote'); };
@@ -122,6 +123,19 @@ export const claimTests = (name: string) => void describe(`Claim, ${name}`, () =
       // Refunded again. The money left for gas is gone too, so our server has to help a second time.
       words[to(afterOne)] = 'REFUNDED'; await enter(); await waits(0); await send(LEFT_TWICE); await w.chains.get(56)!.request({ method: 'hardhat_setBalance', params: [key(), '0x1'] }); await enter(); await b.see('4.98 USDT is at your code’s address. NEAR kept 0.02 USDT for the refunds.');
       await b.press('Try again'); await quoted(ZEC1); await agree(); await holds(to(afterTwo), LEFT_TWICE); assert.equal(await w.tokens(56, key()), 0n); assert.deepEqual(asked, [REWARD, LEFT, LEFT_TWICE].map(String)); words[to(afterTwo)] = 'SUCCESS'; await b.see('Swapped', 30_000); assert.equal(claims(), 1); assert.equal(w.asked.filter((a) => a.url.endsWith('/v1/gas')).length, 2);
+    } finally { await done(); }
+  });
+
+  void it('a claim sent outside our API, and /claim first opened three hours later: it finds the payout, shows the refund and swaps it again', async () => {
+    await done(); const HOURS = 3 * 3600; await begin(saved.at + 20 - HOURS); // Now the saved quotes are fresh at the end of the three hours.
+    try {
+      const { keys } = await w.sealed(56, 1, saved.code), on = w.net(56), c = { tipId, payTo: to(first), validUntil: Math.floor(Date.now() / 1000) + 1200, lockKey: toHex(keys.lockKey) }, signature = await keys.account.signTypedData(claimTypedData(56, on.contract, c));
+      const { transactionHash } = await w.send(56, w.company, on.contract, encodeFunctionData({ abi: OFFRECORD, functionName: 'claim', args: [tipId, c.payTo, c.validUntil, c.lockKey, signature] })); assert.equal(await w.tokens(56, to(first)), REWARD);
+      words[to(first)] = 'INCOMPLETE_DEPOSIT'; await w.later(HOURS / 2); await send(LEFT); await w.later(HOURS / 2); assert.equal(w.asked.length, 0, 'nobody has opened /claim yet');
+      // As long as NEAR has not said "refunded", the page offers nothing, even with the money back.
+      await enter(); await b.see('Released by the contract', 30_000); await b.see('Unclear'); assert.ok(await b.run((h: string) => !!document.querySelector(`a[href$="${h}"]`), transactionHash)); assert.doesNotMatch(await b.text(), /didn’t go through|Try again/); assert.equal((await ask('quote', ZEC2)).status, 404);
+      words[to(first)] = 'REFUNDED'; await b.see('The swap didn’t go through.', 30_000); await b.see('4.99 USDT is at your code’s address. NEAR kept 0.01 USDT for the refund.');
+      await b.press('Try again'); await quoted(ZEC2); await agree(); await holds(to(afterOne), LEFT); assert.equal(await w.tokens(56, key()), 0n); words[to(afterOne)] = 'SUCCESS'; await b.see('Swapped', 30_000); assert.equal(claims(), 0); assert.deepEqual(asked, [String(LEFT)]);
     } finally { await done(); }
   });
 

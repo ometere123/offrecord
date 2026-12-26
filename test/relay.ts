@@ -1,9 +1,13 @@
 // The API: transactions leave in order, budgets hold, and it says as little as possible when it refuses.
 import assert from 'node:assert/strict';
-import { after, before, describe, it } from 'node:test';
+import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
+import { encodeFunctionData, getAddress, type Hex } from 'viem';
+import { OFFRECORD } from '../src/abi.ts';
 import { requestText } from '../src/api.ts';
 import { makeStamp } from '../src/core/stamp.ts';
-import { fromHex } from '../src/core/bytes.ts';
+import { fromHex, toHex } from '../src/core/bytes.ts';
+import { claimTypedData } from '../src/core/claim.ts';
+import { NETWORKS } from '../src/settings.ts';
 import { World } from '../testing/world.ts';
 
 void describe('The API', () => {
@@ -37,4 +41,37 @@ void describe('The API', () => {
     const s = w.shelves.get(97)!, day = [...s.all.keys()].find((k) => /tips/.test(k)); assert.ok(day, `no daily total in ${[...s.all.keys()].slice(0, 8)}`); const caseId = await w.openCase(97), t = await w.sealed(97, caseId), was = s.all.get(day!); s.all.set(day!, 1e6); const r = await w.api('tip', t.body); assert.equal(r.status, 429); assert.deepEqual(r.body, { error: 'resting' }); s.all.set(day!, was); assert.equal((await w.api('tip', t.body)).status, 200);
   });
   void it('keeps no tip, code, signature or Zcash address', () => { const all = JSON.stringify([...w.shelves.get(97)!.all]); assert.doesNotMatch(all, /u1[a-z0-9]{40}/); assert.doesNotMatch(all, /0x[0-9a-f]{128}/i); assert.doesNotMatch(all, /signature|envelope|address"/i); });
+});
+
+void describe('A payout that our API did not send', () => {
+  const HOURS = 3 * 3600, NEAR_TO = '0x00000000000000000000000000000000000000d1', OTHER = '0x00000000000000000000000000000000000000d2'; let w: World; beforeEach(async () => { w = await World.start(Math.floor(Date.now() / 1000)); w.near.status = () => ({ status: 200, json: { status: 'REFUNDED', swapDetails: {} } }); }); afterEach(() => w.stop());
+  const now = () => Math.floor(Date.now() / 1000);
+  /** An approved tip, and a claim that its writer signed. */
+  const signedClaim = async (payTo: Hex = NEAR_TO) => {
+    const t = await w.sealed(56, await w.openCase(56)), { tipId } = (await w.api('tip', t.body)).body as { tipId: number }; await w.approve(56, tipId); const c = { tipId, payTo, validUntil: now() + 1200, lockKey: toHex(t.keys.lockKey) }, signature = await t.keys.account.signTypedData(claimTypedData(56, w.net(56).contract, c));
+    const ask = async () => { const time = now(); return (await w.api('payout', { chain: 56, tipId, time, zec: '-', signature: await t.keys.account.signMessage({ message: requestText('payout', 56, tipId, '-', time) }) })).body as { transaction: string; payTo?: string; status: string }; };
+    return { tipId, ask, claim: { chain: 56, ...c, signature }, straight: () => w.send(56, w.company, w.net(56).contract, encodeFunctionData({ abi: OFFRECORD, functionName: 'claim', args: [tipId, payTo, c.validUntil, c.lockKey, signature] })) };
+  };
+  const [official, publicNode] = NETWORKS[56].servers;
+
+  void it('is found by someone who first asks three hours later, although no server can search that far back any more', async () => {
+    const c = await signedClaim(), { transactionHash } = await c.straight(); await w.later(HOURS);
+    for (const server of [official, publicNode]) assert.match(await w.chainAnswer(server, JSON.stringify({ id: 1, method: 'eth_getLogs', params: [{ address: w.net(56).contract, fromBlock: '0x0', toBlock: 'latest' }] })), /"error"/);
+    assert.deepEqual(await c.ask(), { transaction: transactionHash, payTo: getAddress(NEAR_TO), status: 'REFUNDED', zec: '', zcash: '' }); assert.ok(now() - ((await w.api('health', { chain: 56 })).body as { searched: number }).searched < 60);
+  });
+  void it('is found even if the only server that searches events was refusing them for the first 50 minutes', async () => {
+    w.refuses = (_, method) => method === 'eth_getLogs'; const c = await signedClaim(), { transactionHash } = await c.straight(); await w.later(3000); assert.equal((await c.ask()).status, 'CHECKING'); w.refuses = undefined; await w.later(HOURS); assert.equal((await c.ask()).transaction, transactionHash);
+  });
+  void it('stays "checking" if no server would search at all, and later payouts are found again', async () => {
+    w.refuses = (_, method) => method === 'eth_getLogs'; const lost = await signedClaim(); await lost.straight(); await w.later(HOURS); w.refuses = undefined; assert.deepEqual(await lost.ask(), { transaction: '', status: 'CHECKING', zec: '', zcash: '' });
+    const c = await signedClaim(), { transactionHash } = await c.straight(); await w.later(HOURS); assert.equal((await c.ask()).transaction, transactionHash);
+  });
+  void it('replaces our own transaction when someone’s copy of the claim was first', async () => {
+    const c = await signedClaim(), { transactionHash: failed } = await w.send(56, w.company, w.net(56).token, '0x18160ddd'); w.shelves.get(56)!.all.set(`payout:${c.tipId}`, { payTo: NEAR_TO, transaction: failed, at: now() }); const { transactionHash } = await c.straight(); await w.later(HOURS); assert.equal((await c.ask()).transaction, transactionHash);
+  });
+  void it('believes a search only when the receipt shows the contract’s own event', async () => {
+    const a = await signedClaim(), b = await signedClaim(OTHER), { transactionHash, logs } = await a.straight(), real = logs.find((l) => l.address.toLowerCase() === w.net(56).contract.toLowerCase())!, word = (n: number) => `0x${n.toString(16).padStart(64, '0')}` as Hex;
+    w.behind = (_, q) => (q.method === 'eth_getLogs' ? [{ ...real, topics: [real.topics[0], real.topics[1], word(b.tipId)] }] : undefined); await w.later(600); assert.equal((await b.ask()).status, 'CHECKING'); w.behind = undefined; await w.later(HOURS); assert.equal((await b.ask()).status, 'CHECKING'); assert.equal((await a.ask()).transaction, transactionHash); // It went back for the block it could not confirm.
+  });
+  void it('still refuses to send a claim itself that pays an address our API did not get from NEAR for this tip', async () => { const c = await signedClaim(); assert.deepEqual(await w.api('claim', c.claim), { status: 409, body: { error: 'not_our_quote' } }); });
 });

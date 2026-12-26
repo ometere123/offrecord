@@ -39,6 +39,8 @@ export class World {
   busy: ((method: string) => boolean) | undefined;
   /** Plays a BNB Chain server that is behind: what it still answers to one question, or undefined for the real answer. Our API and the pages ask the same servers. */
   behind: ((server: string, q: Rpc) => unknown) | undefined;
+  /** True makes this BNB Chain server refuse this method, for our API and for the pages. */
+  refuses: ((server: string, method: string) => boolean) | undefined;
   /** While this is waiting, the page's own code has not arrived yet, as on a slow phone. */
   slow: Promise<unknown> | undefined;
   /** What NEAR's service answers. The tests change it. */
@@ -49,7 +51,7 @@ export class World {
     const w = new World(); if (at) { w.#shift = at * 1000 - Date.now(); Date.now = () => w.#now() + w.#shift; }
     NETWORKS[56].contract = TEST_CONTRACT_56;
     for (const chain of [97, 56] as const) {
-      const on = NETWORKS[chain], { provider } = await network.create({ network: 'local', override: { chainId: chain, initialDate: new Date(Date.now() - 60_000), throwOnTransactionFailures: false } as never }), request = (method: string, params: unknown[] = []) => provider.request({ method, params }) as Promise<any>;
+      const on = NETWORKS[chain], { provider } = await network.create({ network: 'local', override: { chainId: chain, initialDate: new Date(Date.now() - 60_000), throwOnTransactionFailures: false, allowBlocksWithSameTimestamp: true } as never }), request = (method: string, params: unknown[] = []) => provider.request({ method, params }) as Promise<any>;
       const put = async (at: Hex, creation: Hex) => request('hardhat_setCode', [at, await request('eth_call', [{ data: creation }, 'latest'])]), code = (p: string) => JSON.parse(readFileSync(`artifacts/contracts/${p}.json`, 'utf8')).bytecode as Hex;
       await put(HELPER, multicall3Bytecode); await put(on.token, code('test/MockUSDT.sol/MockUSDT'));
       await put(on.contract, `${code('Offrecord.sol/Offrecord')}${encodeAbiParameters([{ type: 'address' }, { type: 'uint96' }], [on.token, parseEther('100')]).slice(2)}`);
@@ -66,7 +68,19 @@ export class World {
     try { return { jsonrpc: '2.0', id: q.id, result: await this.chains.get(chain)!.request({ method: q.method, params: q.params }) }; }
     catch (e) { const x = e as { code?: number; message: string; data?: unknown }; return { jsonrpc: '2.0', id: q.id, error: { code: x.code ?? -32000, message: x.message, data: x.data } }; }
   }
-  async chainAnswer(origin: string, body: string): Promise<string> { const chain = NETWORKS[97].servers.includes(origin) ? 97 : 56, q = JSON.parse(body) as Rpc | Rpc[]; await this.tick(chain); const one = (x: Rpc) => { const old = this.behind?.(origin, x); return old === undefined ? this.#rpc(chain, x) : { jsonrpc: '2.0', id: x.id, result: old }; }; return JSON.stringify(Array.isArray(q) ? await Promise.all(q.map(one)) : await one(q)); }
+  /** What the real public servers refuse, as measured on BNB Chain on 26 December 2026. The first refuses every event search. The second goes back 10,078 blocks (about 75 minutes), for events and for receipts. */
+  async #refused(origin: string, chain: 56 | 97, q: Rpc): Promise<{ code: number; message: string } | undefined> {
+    const first = NETWORKS[chain].servers[0] === origin, archive = { code: -32602, message: 'Archive requests require a personal token.' }; if (this.refuses?.(origin, q.method)) return { code: -32005, message: 'limit exceeded' };
+    if (q.method !== 'eth_getLogs' && (first || q.method !== 'eth_getTransactionReceipt')) return undefined; if (first) return { code: -32005, message: 'limit exceeded' };
+    const p = this.chains.get(chain)!, head = Number(await p.request({ method: 'eth_blockNumber' })), oldest = head - 10_078;
+    if (q.method === 'eth_getTransactionReceipt') { const r = await p.request({ method: q.method, params: q.params }).catch(() => null); return r && Number(r.blockNumber) < oldest ? archive : undefined; }
+    const { fromBlock, toBlock } = q.params![0] as { fromBlock: Hex; toBlock: Hex }, to = toBlock === 'latest' as string ? head : Number(toBlock); return Number(fromBlock) < oldest ? archive : to - Number(fromBlock) > 10_000 ? { code: -32602, message: 'query exceeds max block range 10000' } : undefined;
+  }
+  /** Moves everybody's clock on, five minutes at a time. BNB Chain makes about 667 blocks in five minutes, and Cloudflare wakes our API once. */
+  async later(seconds: number) {
+    for (let s = 0; s < seconds; s += 300) { this.#shift += 300_000; for (const [chain, p] of this.chains) { await p.request({ method: 'evm_setNextBlockTimestamp', params: [`0x${Math.floor(Date.now() / 1000).toString(16)}`] }); await p.request({ method: 'evm_mine' }); await p.request({ method: 'hardhat_mine', params: ['0x29a', '0x0'] }); await this.relays.get(chain)!.watch().catch(() => {}); } }
+  }
+  async chainAnswer(origin: string, body: string): Promise<string> { const chain: 56 | 97 = NETWORKS[97].servers.includes(origin) ? 97 : 56, q = JSON.parse(body) as Rpc | Rpc[]; await this.tick(chain); const one = async (x: Rpc) => { const no = await this.#refused(origin, chain, x); if (no) return { jsonrpc: '2.0', id: x.id, error: no }; const old = this.behind?.(origin, x); return old === undefined ? this.#rpc(chain, x) : { jsonrpc: '2.0', id: x.id, result: old }; }; return JSON.stringify(Array.isArray(q) ? await Promise.all(q.map(one)) : await one(q)); }
   /** A simulated chain stands still when nothing happens. This keeps its clock near ours. */
   async tick(chain: number) { const p = this.chains.get(chain)!, b = await p.request({ method: 'eth_getBlockByNumber', params: ['latest', false] }), now = Math.floor(Date.now() / 1000); if (now - Number(b.timestamp) > 5) { await p.request({ method: 'evm_setNextBlockTimestamp', params: [`0x${now.toString(16)}`] }).catch(() => {}); await p.request({ method: 'evm_mine' }).catch(() => {}); } }
   #near(path: string, body: string | undefined, key: boolean) { return path.startsWith('/v0/quote') ? this.near.quote(JSON.parse(body ?? '{}')) : path.startsWith('/v0/status') ? this.near.status(new URLSearchParams(path.split('?')[1]).get('depositAddress') ?? '', key) : { status: 200, json: {} }; }

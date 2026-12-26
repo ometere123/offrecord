@@ -12,6 +12,8 @@ export const NETWORKS: Record<56 | 97, Network> = {
   // The mainnet contract is not deployed yet. Its address goes here after the owner's yes. Only the tests set the variable.
   56: { chain: 56, name: 'BNB Chain', contract: (process.env.NEXT_PUBLIC_CONTRACT_56 ?? '0x') as Hex, token: '0x55d398326f99059ff775485246999027b3197955', tokenName: 'USDT', servers: ['https://bsc-dataseed.bnbchain.org', 'https://bsc-rpc.publicnode.com'], explorer: 'https://bscscan.com', near: true },
 };
+/** Is the contract on this chain yet? */
+export const ready = (on: Network) => /^0x[0-9a-fA-F]{40}$/.test(on.contract);
 /** The network the site runs on. 97 until the owner says yes to mainnet. */
 export const CHAIN: 56 | 97 = process.env.NEXT_PUBLIC_CHAIN === '56' ? 56 : 97;
 export const LIVE = CHAIN === 56;

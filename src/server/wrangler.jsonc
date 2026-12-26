@@ -8,6 +8,8 @@
   // Off on purpose. Nothing about a visitor is ever recorded.
   "observability": { "enabled": false },
   "send_metrics": false,
+  // The public servers can only find a payout for about 75 minutes. See watch() in relay.ts.
+  "triggers": { "crons": ["*/5 * * * *"] },
   "durable_objects": { "bindings": [{ "name": "RELAY", "class_name": "RelayObject" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RelayObject"] }],
   // Not secret. Secrets are entered with "wrangler secret put": ONECLICK_API_KEY, RELAY_KEY_TESTNET, PRACTICE_COMPANY_KEY, later RELAY_KEY_BSC.

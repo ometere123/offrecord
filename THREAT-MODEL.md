@@ -39,7 +39,7 @@ The last two rows hold only if the address is new and the tipster never links it
 
 ## What our server keeps
 
-The next transaction number, used stamps for two days, daily totals, and the public address and transaction of each payout. After a refund, also the address NEAR gave for the last new quote, and how often we sent that code money for gas. For one hour it also keeps when a tip asked for a quote, and the one-time address NEAR gave. It keeps no tip, no code, no ZEC address and no internet address. It reads no header, and its request logs are off.
+The next transaction number, used stamps for two days, daily totals, the last block searched for payouts, and the public address and transaction of each payout. After a refund, also the address NEAR gave for the last new quote, and how often we sent that code money for gas. For one hour it also keeps when a tip asked for a quote, and the one-time address NEAR gave. It keeps no tip, no code, no ZEC address and no internet address. It reads no header, and its request logs are off.
 
 ## What it does not protect against
 

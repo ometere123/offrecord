@@ -1,6 +1,6 @@
 // Sends transactions for one chain, one at a time and in order. Everything the API does happens here.
 // It never sees an internet address or a header: worker.ts passes on only the body. It writes no logs.
-// It keeps: the next transaction number, used stamps, daily totals, and the public address and transaction of each payout. After a refund, also NEAR's address for the last new quote, and how often that tip got gas.
+// It keeps: the next transaction number, used stamps, daily totals, the last block searched for payouts, and the public address and transaction of each payout. After a refund, also NEAR's address for the last new quote, and how often that tip got gas.
 // For one hour it also keeps when each tip asked for a quote, and the one-time address NEAR gave for it. It never keeps a ZEC address.
 import { encodeEventTopics, encodeFunctionData, keccak256, parseEventLogs, recoverMessageAddress, toHex as hexOf, type Hex, type Log } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
@@ -11,7 +11,7 @@ import { SIZE } from '../core/envelope.ts';
 import { refundOf } from '../core/quote.ts';
 import { stampOk } from '../core/stamp.ts';
 import { checkZcashAddress } from '../core/zaddr.ts';
-import { COMPARE_ZEC, mayPay, NETWORKS, type Network } from '../settings.ts';
+import { COMPARE_ZEC, mayPay, NETWORKS, ready, type Network } from '../settings.ts';
 import { Chain, Refused } from './chain.ts';
 import { deposited, ordinary, quote, status, type NearSetup } from './oneclick.ts';
 import { openCase, readTip } from './practice.ts';
@@ -21,12 +21,16 @@ export interface Store { get<T>(key: string): Promise<T | undefined>; put(key: s
 export type Answer = { status: number; body: unknown };
 type Body = Record<string, unknown>;
 type Quoted = { at: number; payTo: string };
-type Payout = { payTo: Hex; transaction: Hex; at?: number };
+/** sure: its receipt showed the contract's own RewardPaid event for this tip. Until then it is only a transaction that we sent. */
+type Payout = { payTo: Hex; transaction: Hex; at?: number; sure?: true };
+type Searched = { block: number; at: number };
 
 /** A plain refusal for the visitor. "nothing_here" covers both "no such tip" and "wrong signature", on purpose. */
 class No extends Error { code: string; status: number; constructor(code: string, status = 400) { super(code); this.code = code; this.status = status; } }
 const nothingHere = () => new No('nothing_here', 404);
 const TIPS_A_DAY = { 56: 50, 97: 300 } as const, PRACTICE_A_DAY = 200, QUOTES_AN_HOUR = 5, FLOOR = 100_000_000n; // 0.1 gwei
+/** In blocks. On 26 December 2026 the one public server that searches events went back 10,078 of them, and took at most 10,000 at once. The overlap covers servers that are a little behind each other. */
+const REACH = 9_500, STEP = 5_000, OVERLAP = 400;
 const wait = (ms: number) => new Promise<void>((yes) => setTimeout(yes, ms));
 const isHex = (v: unknown, bytes: number): v is Hex => typeof v === 'string' && new RegExp(`^0x[0-9a-fA-F]{${bytes * 2}}$`).test(v);
 const isCount = (v: unknown): v is number => Number.isInteger(v) && (v as number) > 0 && (v as number) < 2 ** 32;
@@ -104,9 +108,12 @@ export class Relay {
 
   // ---------- the seven endpoints ----------
   async health() {
+    if (!ready(this.net)) return { ok: false, service: 'offrecord-api', chain: this.net.chain, relay: (await this.#facts()).relay }; // No contract on this chain yet.
     const near = this.#near;
-    return { ok: true, service: 'offrecord-api', chain: this.net.chain, contract: this.net.contract, tipsLeft: await this.#left('tips', TIPS_A_DAY[this.net.chain]), ...(this.net.chain === 97 ? { practiceLeft: await this.#left('practice', PRACTICE_A_DAY) } : {}), privateRoute: near.privateRoute };
+    return { ok: true, service: 'offrecord-api', chain: this.net.chain, contract: this.net.contract, tipsLeft: await this.#left('tips', TIPS_A_DAY[this.net.chain]), ...(this.net.chain === 97 ? { practiceLeft: await this.#left('practice', PRACTICE_A_DAY) } : {}), privateRoute: near.privateRoute, ...(await this.#facts()) };
   }
+  /** Public anyway: the wallet that pays the gas, and when we last searched for payouts. */
+  async #facts() { const s = await this.store.get<Searched>('searched'); let relay: Hex | undefined; try { relay = this.#wallet('relay').address; } catch { /* No key yet. */ } return { relay, searched: s?.at ?? 0 }; }
 
   async tip(b: Body) {
     const { caseId, claimKey, lockHash, envelope, stamp } = b;
@@ -157,23 +164,48 @@ export class Relay {
       if (this.net.near && !((await this.store.get<Quoted[]>(`quotes:${tipId}`)) ?? []).some((q) => q.payTo === payTo.toLowerCase() && this.#now() - q.at < 3600)) throw new No('not_our_quote', 409);
       let transaction: Hex;
       try { transaction = await this.#send('relay', { to: this.net.contract, data: encodeFunctionData({ abi: OFFRECORD, functionName: 'claim', args: [tipId, payTo, validUntil as number, lockKey, signature] }) }); }
-      catch (e) { const found = e instanceof Refused && e.word === 'NotApproved' ? await this.#paidByAnother(tipId) : undefined; if (!found) throw e; await this.store.put(`payout:${tipId}`, found); return { ...found, landed: true }; }
+      catch (e) { const found = e instanceof Refused && e.word === 'NotApproved' ? await this.#paidByAnother(tipId) : undefined; if (!found) throw e; return { transaction: found.transaction, payTo: found.payTo, landed: true }; }
       // Written before the receipt, because the page needs to find this transaction again after a reload. The page checks it on BNB Chain itself.
       await this.store.put(`payout:${tipId}`, { payTo, transaction, at: this.#now() } satisfies Payout);
-      const r = await this.#landed(transaction); if (r && !r.ok) { const found = await this.#paidByAnother(tipId); if (!found) throw new Refused('NotApproved'); await this.store.put(`payout:${tipId}`, found); return { ...found, landed: true }; }
+      const r = await this.#landed(transaction); if (r && !r.ok) { const found = await this.#paidByAnother(tipId); if (!found) throw new Refused('NotApproved'); return { transaction: found.transaction, payTo: found.payTo, landed: true }; }
       if (this.net.near) this.keepAlive(deposited(this.#near, payTo, transaction));
       return { transaction, landed: !!r, payTo };
     });
   }
-  /** A signed claim is public once it is sent, and anyone may post a copy. A copy pays the same address, so the page only needs its transaction. */
-  async #paidByAnother(tipId: number): Promise<Payout | undefined> {
-    const now = Number(await this.chain.rpc<Hex>('eth_blockNumber', []).catch(() => '0x0')), logs = await this.chain.firstReal<Log[]>('eth_getLogs', [{ address: this.net.contract, fromBlock: hexOf(Math.max(0, now - 5000)), toBlock: 'latest', topics: encodeEventTopics({ abi: OFFRECORD, eventName: 'RewardPaid', args: { tipId } }) }], (l) => l.length > 0) ?? [];
-    const e = parseEventLogs({ abi: OFFRECORD, eventName: 'RewardPaid', logs })[0]; return e && { payTo: e.args.payTo, transaction: e.transactionHash!, at: this.#now() };
+  // ---------- payouts that did not come from us ----------
+  /** Anyone may send a signed claim to the contract, so a reward can be paid without our API, or by someone's copy of a claim that we sent too.
+   *  Nobody can look that up hours later: of our two public servers, one refuses every event search and the other goes back only about 75 minutes on mainnet. So worker.ts runs this every five minutes, and each payout is noted while it can still be found.
+   *  A search only names a transaction. It counts once its receipt shows the contract's own RewardPaid event. */
+  watch() { return this.#once('watch', () => this.#search()); }
+  async #search(): Promise<void> {
+    const before = await this.store.get<Searched>('searched'); let last: unknown;
+    for (const whole of [true, false]) for (const server of this.net.servers) try { // First everything since the last search. If that is too old for both servers, then at least all they still have.
+      const head = Number(await this.chain.rpc<Hex>('eth_blockNumber', [], [server])), start = (before?.block ?? head - REACH) - OVERLAP; let from = Math.max(0, whole ? start : Math.max(start, head - REACH)), hold = Infinity; if (from > head) throw new Error('that server is far behind');
+      for (let i = 0; i < 40 && from <= head; i++) {
+        const to = Math.min(from + STEP - 1, head), logs = await this.chain.rpc<Log[]>('eth_getLogs', [{ address: this.net.contract, fromBlock: hexOf(from), toBlock: hexOf(to), topics: encodeEventTopics({ abi: OFFRECORD, eventName: 'RewardPaid' }) }], [server]); if (!Array.isArray(logs)) throw new Error('no list');
+        for (const e of parseEventLogs({ abi: OFFRECORD, eventName: 'RewardPaid', logs })) if (!(await this.#note(Number(e.args.tipId), e.transactionHash!))) hold = Math.min(hold, Number(e.blockNumber)); // Not confirmed yet, so the next search starts here again.
+        await this.store.put('searched', { block: Math.min(to, hold), at: this.#now() } satisfies Searched); from = to + 1;
+      }
+      return;
+    } catch (e) { last = e; }
+    throw last;
   }
+  /** Saves a payout, but only from the contract's own event in the receipt. */
+  async #note(tipId: number, transaction: Hex): Promise<boolean> {
+    const slot = `payout:${tipId}`, known = await this.store.get<Payout>(slot); if (known?.sure && known.transaction === transaction) return true;
+    const payTo = await this.#paidIn(transaction, tipId); if (payTo) await this.store.put(slot, { payTo, transaction, at: this.#now(), sure: true } satisfies Payout); return !!payTo;
+  }
+  /** Where this transaction paid this tip's reward. False when it did not, undefined when no server has its receipt. */
+  async #paidIn(transaction: Hex, tipId: number): Promise<Hex | false | undefined> {
+    const r = await this.#receipt(transaction); if (!r) return undefined; if (!r.ok) return false;
+    return parseEventLogs({ abi: OFFRECORD, eventName: 'RewardPaid', logs: r.logs.filter((l) => l.address.toLowerCase() === this.net.contract.toLowerCase()) }).find((e) => e.args.tipId === tipId)?.args.payTo ?? false;
+  }
+  async #paidByAnother(tipId: number): Promise<Payout | undefined> { await this.watch().catch(() => {}); const p = await this.store.get<Payout>(`payout:${tipId}`); return p?.sure ? p : undefined; }
 
   async payout(b: Body) {
     const { status: [tipId, , c] } = await this.#who('payout', b); let paid = await this.store.get<Payout>(`payout:${tipId}`);
-    if (!paid && c.state === State.Paid && c.approvedTip === tipId) { paid = await this.#paidByAnother(tipId); if (paid) await this.store.put(`payout:${tipId}`, paid); }
+    // The contract says it is paid. If our own transaction's receipt doesn't show that, someone else's copy came first.
+    if (c.state === State.Paid && c.approvedTip === tipId && !paid?.sure) { const ours = paid && (await this.#paidIn(paid.transaction, tipId)); if (paid && ours) await this.store.put(`payout:${tipId}`, (paid = { ...paid, payTo: ours, sure: true })); else paid = (await this.#paidByAnother(tipId)) ?? (ours === false ? undefined : paid); }
     if (!paid) return { transaction: '', status: 'CHECKING', zec: '', zcash: '' }; // No answer yet. That is neither paid nor failed, and the page says "Still checking".
     if (!this.net.near) return { transaction: paid.transaction, payTo: paid.payTo, status: 'SIMULATED', zec: '', zcash: '' };
     const again = await this.store.get<Hex>(`retry:${tipId}`), first = await status(this.#near, paid.payTo).catch(() => ({ word: 'UNKNOWN', zec: '', zcash: '' }));
