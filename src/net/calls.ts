@@ -43,15 +43,16 @@ export const readCode = (on: Network, claimKey: Hex) => both<CodeStatus>('checkC
   const [tipId, t, c]: Status = read('statusOf', d); return { tipId, caseId: t.caseId, lockHash: t.lockHash, state: c.state, approvedTip: c.approvedTip, company: c.company, reward: c.reward, decideBy: c.decideBy, claimBy: c.claimBy, back: BigInt(b) };
 });
 
-/** One plain question to a BNB Chain server, trying the second when the first does not answer. */
-async function rpc<T>(flow: Flow, on: Network, method: string, params: unknown[]): Promise<T> {
-  let last: unknown; for (const server of on.servers) try { const r = await net(flow, server, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }), a = JSON.parse(r.body) as { result?: T; error?: { message?: string } }; if (a.error) throw new Error(a.error.message ?? 'refused'); return a.result as T; } catch (e) { if (e instanceof NoLine) throw e; last = e; }
-  throw last;
+/** One plain question to a BNB Chain server. Tries the second when the first does not answer, or has not seen it yet. */
+async function rpc<T>(flow: Flow, on: Network, method: string, params: unknown[], seen: (v: T) => boolean = () => true): Promise<T> {
+  let last: unknown, unseen: { v: T } | undefined;
+  for (const server of on.servers) try { const r = await net(flow, server, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }), a = JSON.parse(r.body) as { result?: T; error?: { message?: string } }; if (a.error) throw new Error(a.error.message ?? 'refused'); if (seen(a.result as T)) return a.result as T; unseen = { v: a.result as T }; } catch (e) { if (e instanceof NoLine) throw e; last = e; }
+  if (unseen) return unseen.v; throw last;
 }
 /** Looks for the contract's own RewardPaid event in that transaction. True only when case, tip, amount and address all match. Undefined means "not seen yet". */
 export async function released(on: Network, transaction: string, want: { caseId: number; tipId: number; reward: bigint; payTo?: string }): Promise<{ payTo: Hex } | false | undefined> {
   if (!/^0x[0-9a-fA-F]{64}$/.test(transaction)) return undefined;
-  const r = await rpc<{ status: Hex; logs: Log[] } | null>('checkCode', on, 'eth_getTransactionReceipt', [transaction]); if (!r) return undefined; if (r.status !== '0x1') return false;
+  const r = await rpc<{ status: Hex; logs: Log[] } | null>('checkCode', on, 'eth_getTransactionReceipt', [transaction], (v) => !!v); if (!r) return undefined; if (r.status !== '0x1') return false;
   const e = parseEventLogs({ abi: OFFRECORD, eventName: 'RewardPaid', logs: r.logs.filter((l) => l.address.toLowerCase() === on.contract.toLowerCase()) }).find((x) => x.args.caseId === want.caseId && x.args.tipId === want.tipId && x.args.reward === want.reward);
   return e && (!want.payTo || e.args.payTo.toLowerCase() === want.payTo.toLowerCase()) ? { payTo: e.args.payTo } : false;
 }

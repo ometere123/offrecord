@@ -48,7 +48,7 @@ export class World {
       await put(HELPER, multicall3Bytecode); await put(on.token, code('test/MockUSDT.sol/MockUSDT'));
       await put(on.contract, `${code('Offrecord.sol/Offrecord')}${encodeAbiParameters([{ type: 'address' }, { type: 'uint96' }], [on.token, parseEther('100')]).slice(2)}`);
       const keys = { RELAY_KEY_TESTNET: generatePrivateKey(), RELAY_KEY_BSC: generatePrivateKey(), PRACTICE_COMPANY_KEY: generatePrivateKey() }; for (const k of Object.values(keys)) await request('hardhat_setBalance', [privateKeyToAccount(k).address, '0x56BC75E2D63100000']);
-      const store = shelf(), relay = new Relay(store, { ...keys, ONECLICK_API_KEY: 'test', PRIVATE_ROUTE: 'on', COMPARE_ZEC: 'u1compare' }, chain, ((url: string, init?: RequestInit) => w.serverCall(String(url), init)) as typeof fetch); store.ring = () => void relay.alarm().catch(() => {});
+      const store = shelf(), relay = new Relay(store, { ...keys, ONECLICK_API_KEY: 'test', PRIVATE_ROUTE: 'on' }, chain, ((url: string, init?: RequestInit) => w.serverCall(String(url), init)) as typeof fetch); store.ring = () => void relay.alarm().catch(() => {});
       w.chains.set(chain, { request: ({ method, params }) => request(method, params) }); w.relays.set(chain, relay); w.shelves.set(chain, store);
     }
     return w;

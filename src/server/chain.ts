@@ -10,9 +10,9 @@ export class Chain {
   readonly net: Network; readonly call: typeof fetch;
   constructor(net: Network, call: typeof fetch) { this.net = net; this.call = call; }
   /** The contract's refusals are thrown as Refused, with the contract's own word. Anything else means a server problem. */
-  async rpc<T>(method: string, params: unknown[]): Promise<T> {
+  async rpc<T>(method: string, params: unknown[], servers: readonly string[] = this.net.servers): Promise<T> {
     let last = 'no answer';
-    for (const server of this.net.servers) {
+    for (const server of servers) {
       try {
         const r = await this.call(server, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(8000) });
         const a = (await r.json()) as Reply;
@@ -24,5 +24,7 @@ export class Chain {
     }
     throw new Error(last);
   }
+  /** For things that one server may not have seen yet: asks each in turn until one has a real answer. */
+  async firstReal<T>(method: string, params: unknown[], real: (v: T) => boolean = (v) => v != null): Promise<T | undefined> { for (const server of this.net.servers) { const v = await this.rpc<T>(method, params, [server]).catch(() => undefined); if (v != null && real(v)) return v; } return undefined; }
   view(to: Hex, data: Hex, from?: Hex) { return this.rpc<Hex>('eth_call', [{ to, data, ...(from ? { from } : {}) }, 'latest']); }
 }

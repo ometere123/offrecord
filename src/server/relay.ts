@@ -1,6 +1,7 @@
 // Sends transactions for one chain, one at a time and in order. Everything the API does happens here.
 // It never sees an internet address or a header: worker.ts passes on only the body. It writes no logs.
-// It keeps: the next transaction number, used stamps, daily totals, quote times, one retry flag per tip, and the public address and transaction of each payout.
+// It keeps: the next transaction number, used stamps, daily totals, one retry flag per tip, and the public address and transaction of each payout.
+// For one hour it also keeps when each tip asked for a quote, and the one-time address NEAR gave for it. It never keeps a ZEC address.
 import { encodeEventTopics, encodeFunctionData, keccak256, parseEventLogs, recoverMessageAddress, toHex as hexOf, type Hex, type Log } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import { ask, OFFRECORD, read, State, type Status } from '../abi.ts';
@@ -9,15 +10,16 @@ import { fromHex } from '../core/bytes.ts';
 import { SIZE } from '../core/envelope.ts';
 import { stampOk } from '../core/stamp.ts';
 import { checkZcashAddress } from '../core/zaddr.ts';
-import { NETWORKS, type Network } from '../settings.ts';
+import { COMPARE_ZEC, mayPay, NETWORKS, type Network } from '../settings.ts';
 import { Chain, Refused } from './chain.ts';
 import { deposited, ordinary, quote, status, type NearSetup } from './oneclick.ts';
 import { openCase, readTip } from './practice.ts';
 
-export type Env = { RELAY_KEY_TESTNET?: string; RELAY_KEY_BSC?: string; PRACTICE_COMPANY_KEY?: string; ONECLICK_API_KEY?: string; PRIVATE_ROUTE?: string; COMPARE_ZEC?: string };
+export type Env = { RELAY_KEY_TESTNET?: string; RELAY_KEY_BSC?: string; PRACTICE_COMPANY_KEY?: string; ONECLICK_API_KEY?: string; PRIVATE_ROUTE?: string };
 export interface Store { get<T>(key: string): Promise<T | undefined>; put(key: string, value: unknown): Promise<void>; delete(key: string): Promise<unknown>; list<T>(o: { prefix: string; limit?: number }): Promise<Map<string, T>>; setAlarm(at: number): Promise<void>; getAlarm(): Promise<number | null> }
 export type Answer = { status: number; body: unknown };
 type Body = Record<string, unknown>;
+type Quoted = { at: number; payTo: string };
 type Payout = { payTo: Hex; transaction: Hex; at?: number };
 
 /** A plain refusal for the visitor. "nothing_here" covers both "no such tip" and "wrong signature", on purpose. */
@@ -68,7 +70,8 @@ export class Relay {
     });
   }
   async #price() { const p = BigInt(await this.chain.rpc<Hex>('eth_gasPrice', [])); return p > FLOOR ? p : FLOOR; }
-  #receipt(hash: Hex) { return this.chain.rpc<{ status: Hex; logs: Log[] } | null>('eth_getTransactionReceipt', [hash]).then((r) => (r ? { ok: r.status === '0x1', logs: r.logs } : undefined), () => undefined); }
+  /** Asks both servers, because one can be a few blocks behind. Undefined means that neither has seen it yet. */
+  async #receipt(hash: Hex) { const r = await this.chain.firstReal<{ status: Hex; logs: Log[] }>('eth_getTransactionReceipt', [hash]); return r && { ok: r.status === '0x1', logs: r.logs }; }
   /** Waits up to about 25 seconds. Undefined means "sent, but not seen yet", which is not the same as failed. */
   async #landed(hash: Hex): Promise<{ ok: boolean; logs: Log[] } | undefined> {
     for (let i = 0; i < 22; i++) { await wait(i ? 1100 : 600); const r = await this.#receipt(hash); if (r) return r; }
@@ -114,17 +117,18 @@ export class Relay {
   }
 
   async quote(b: Body) {
-    const zec = checkZcashAddress(String(b.zec ?? '')); if (!zec.ok) throw new No('bad_address');
+    const zec = checkZcashAddress(String(b.zec ?? '')); if (!zec.ok || !mayPay(this.net, zec.address)) throw new No('bad_address');
     const { key, status: [tipId, , c] } = await this.#who('quote', b, zec.address), paid = await this.store.get<Payout>(`payout:${tipId}`);
     // A second quote after the claim is only for a swap that NEAR refunded.
     const retry = c.state === State.Paid && c.approvedTip === tipId && !!paid && this.net.near && (await status(this.#near, paid.payTo)).word === 'REFUNDED';
     if (!retry && (c.state !== State.Approved || c.approvedTip !== tipId)) throw nothingHere();
-    const now = this.#now(), asked = ((await this.store.get<number[]>(`quotes:${tipId}`)) ?? []).filter((t) => now - t < 3600); if (asked.length >= QUOTES_AN_HOUR) throw new No('too_many_quotes', 429);
-    await this.store.put(`quotes:${tipId}`, [...asked, now]);
-    if (!this.net.near) return { simulated: true, payTo: hexOf(crypto.getRandomValues(new Uint8Array(20))) }; // Testnet. Nobody holds a key to this address.
+    const now = this.#now(), slot = `quotes:${tipId}`, asked = ((await this.store.get<Quoted[]>(slot)) ?? []).filter((q) => now - q.at < 3600); if (asked.length >= QUOTES_AN_HOUR) throw new No('too_many_quotes', 429);
+    const remember = (payTo: string) => this.store.put(slot, [...asked, { at: now, payTo: payTo.toLowerCase() }]); await remember(''); await this.#wake(3_600_000);
+    if (!this.net.near) { const payTo = hexOf(crypto.getRandomValues(new Uint8Array(20))); await remember(payTo); return { simulated: true, payTo }; } // Testnet. Nobody holds a key to this address.
     const near = this.#near, a = { reward: c.reward, recipient: zec.address, refundTo: key, company: c.company, now };
-    const [answer, compare] = await Promise.all([quote(near, a), near.privateRoute && this.env.COMPARE_ZEC ? ordinary(near, a, this.env.COMPARE_ZEC).catch(() => '') : '']).catch(() => { throw new No('near_unavailable', 502); });
-    if (retry) await this.store.put(`retry:${tipId}`, (answer as { quote: { depositAddress: Hex } }).quote.depositAddress);
+    // The second quote is only for the comparison. It would pay an address that nobody owns, so its deposit address is never remembered, and claim() refuses it.
+    const [answer, compare] = await Promise.all([quote(near, a), near.privateRoute ? ordinary(near, a, COMPARE_ZEC).catch(() => '') : '']).catch(() => { throw new No('near_unavailable', 502); }), payTo = (answer as { quote: { depositAddress: Hex } }).quote.depositAddress;
+    await remember(payTo); if (retry) await this.store.put(`retry:${tipId}`, payTo);
     return { route: near.privateRoute ? 'private' : 'public', quote: answer, ordinary: compare };
   }
 
@@ -135,6 +139,8 @@ export class Relay {
       // Sent before? Then that is the answer, unless it failed or was lost. The contract pays each tip once, so sending again after that is safe.
       const before = await this.store.get<Payout>(`payout:${tipId}`), seen = before && (await this.#receipt(before.transaction));
       if (before && (seen?.ok || (!seen && this.#now() - (before.at ?? 0) < 120))) return { transaction: before.transaction, landed: !!seen, payTo: before.payTo };
+      // Real money goes only to an address that NEAR gave us for this tip in the last hour, and quote() never asks for one that pays an address nobody owns.
+      if (this.net.near && !((await this.store.get<Quoted[]>(`quotes:${tipId}`)) ?? []).some((q) => q.payTo === payTo.toLowerCase() && this.#now() - q.at < 3600)) throw new No('not_our_quote', 409);
       let transaction: Hex;
       try { transaction = await this.#send('relay', { to: this.net.contract, data: encodeFunctionData({ abi: OFFRECORD, functionName: 'claim', args: [tipId, payTo, validUntil as number, lockKey, signature] }) }); }
       catch (e) { const found = e instanceof Refused && e.word === 'NotApproved' ? await this.#paidByAnother(tipId) : undefined; if (!found) throw e; await this.store.put(`payout:${tipId}`, found); return { ...found, landed: true }; }
@@ -147,13 +153,14 @@ export class Relay {
   }
   /** A signed claim is public once it is sent, and anyone may post a copy. A copy pays the same address, so the page only needs its transaction. */
   async #paidByAnother(tipId: number): Promise<Payout | undefined> {
-    const now = Number(await this.chain.rpc<Hex>('eth_blockNumber', []).catch(() => '0x0')), logs = await this.chain.rpc<Log[]>('eth_getLogs', [{ address: this.net.contract, fromBlock: hexOf(Math.max(0, now - 5000)), toBlock: 'latest', topics: encodeEventTopics({ abi: OFFRECORD, eventName: 'RewardPaid', args: { tipId } }) }]).catch(() => []);
+    const now = Number(await this.chain.rpc<Hex>('eth_blockNumber', []).catch(() => '0x0')), logs = await this.chain.firstReal<Log[]>('eth_getLogs', [{ address: this.net.contract, fromBlock: hexOf(Math.max(0, now - 5000)), toBlock: 'latest', topics: encodeEventTopics({ abi: OFFRECORD, eventName: 'RewardPaid', args: { tipId } }) }], (l) => l.length > 0) ?? [];
     const e = parseEventLogs({ abi: OFFRECORD, eventName: 'RewardPaid', logs })[0]; return e && { payTo: e.args.payTo, transaction: e.transactionHash!, at: this.#now() };
   }
 
   async payout(b: Body) {
-    const { status: [tipId, , c] } = await this.#who('payout', b), paid = await this.store.get<Payout>(`payout:${tipId}`);
-    if (!paid || c.approvedTip !== tipId) return { transaction: '', status: 'UNKNOWN', zec: '', zcash: '' }; // A chain server can lag, so the state is not asked for here. The page checks the transaction itself.
+    const { status: [tipId, , c] } = await this.#who('payout', b); let paid = await this.store.get<Payout>(`payout:${tipId}`);
+    if (!paid && c.state === State.Paid && c.approvedTip === tipId) { paid = await this.#paidByAnother(tipId); if (paid) await this.store.put(`payout:${tipId}`, paid); }
+    if (!paid) return { transaction: '', status: 'CHECKING', zec: '', zcash: '' }; // No answer yet. That is neither paid nor failed, and the page says "Still checking".
     if (!this.net.near) return { transaction: paid.transaction, payTo: paid.payTo, status: 'SIMULATED', zec: '', zcash: '' };
     const again = await this.store.get<Hex>(`retry:${tipId}`), first = await status(this.#near, paid.payTo).catch(() => ({ word: 'UNKNOWN', zec: '', zcash: '' }));
     const second = again ? await status(this.#near, again).catch(() => ({ word: 'UNKNOWN', zec: '', zcash: '' })) : undefined;
@@ -185,13 +192,16 @@ export class Relay {
   }
   /** Money first: the case can only be rehearsed once the company really holds the practice USDT. */
   async #sendAfter(tx: { to: Hex; data: Hex }, before: Hex) { if (before !== '0x') await this.#landed(before); return this.#send('company', tx); }
-  async #queueReading(caseId: number, tipId: number) { await this.store.put(`read:${tipId}`, caseId); const at = await this.store.getAlarm(); if (!at || at > Date.now() + 3000) await this.store.setAlarm(Date.now() + 2000); }
+  async #queueReading(caseId: number, tipId: number) { await this.store.put(`read:${tipId}`, caseId); await this.#wake(2000); }
+  /** Makes sure that alarm() runs within this time. */
+  async #wake(ms: number) { const at = await this.store.getAlarm(); if (!at || at > Date.now() + ms + 1000) await this.store.setAlarm(Date.now() + ms); }
   /** Runs about two seconds after a tip lands. The practice company opens each new tip in its own cases and approves the first one it can read. */
   async alarm() {
-    const waiting = await this.store.list<number>({ prefix: 'read:', limit: 10 }), company = this.#wallet('company'); let again = false;
+    const waiting = await this.store.list<number>({ prefix: 'read:', limit: 10 }); let again = false;
     for (const [key, caseId] of waiting) {
       const tipId = Number(key.slice(5));
       try {
+        const company = this.#wallet('company');
         const [c] = read('getCase', await this.chain.view(this.net.contract, ask('getCase', [caseId])));
         if (c.company.toLowerCase() === company.address.toLowerCase() && c.state === State.Open && (await readTip(this.chain, company, caseId, tipId))) await this.#landed(await this.#send('company', { to: this.net.contract, data: encodeFunctionData({ abi: OFFRECORD, functionName: 'approve', args: [tipId] }) }));
         await this.store.delete(key);
@@ -199,5 +209,6 @@ export class Relay {
     }
     if (again || (await this.store.list({ prefix: 'read:', limit: 1 })).size) await this.store.setAlarm(Date.now() + 3000);
     const old = this.#now() - 2 * 86_400; for (const [key, at] of await this.store.list<number>({ prefix: 'stamp:', limit: 200 })) if (at < old) await this.store.delete(key); // The contract itself refuses a used claim key, so old stamps can go.
+    const quotes = await this.store.list<Quoted[]>({ prefix: 'quotes:', limit: 200 }); for (const [key, l] of quotes) if (l.every((q) => !(this.#now() - q.at < 3600))) await this.store.delete(key); else await this.#wake(600_000);
   }
 }

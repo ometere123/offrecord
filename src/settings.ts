@@ -24,8 +24,20 @@ export const ECHO_ORIGIN = 'https://api.ipify.org';
 export const MIN_REWARD = 5, MAX_REWARD = 100;
 export const SOURCE = 'https://github.com/ometere123/offrecord';
 
+/** What the pages may recommend for hiding the page load. The owner is testing both on real devices: does the private line open in Tor Browser, and with a VPN on? If one fails, set it to false here and every page stops naming it. */
+const COVERS_YOU = { tor: true, vpn: true };
+const cover = (tor: string, vpn: string) => [COVERS_YOU.tor && tor, COVERS_YOU.vpn && vpn].filter(Boolean).join(' or ');
+export const COVER = cover('open this page in Tor', 'turn on a VPN such as NymVPN') && `For more cover, ${cover('open this page in Tor', 'turn on a VPN such as NymVPN')} first.`;
+export const HIDDEN_BY = cover('Tor', 'a VPN');
+export const BLOCKED = `This network may be blocking the private line. Try a different network, such as home Wi-Fi or mobile data${COVERS_YOU.vpn ? ', or turn on a VPN' : ''}.`;
+
 /** The same two pages serve both lines. ?line=practice always means testnet. */
 export type Line = 'main' | 'practice';
 export const networkOf = (line: Line): Network => NETWORKS[line === 'practice' ? 97 : CHAIN];
-/** For someone trying the practice line without a Zcash wallet. Made from random bytes, so nobody can spend from it. Practice sends nothing to it. */
+/** Two ZEC addresses made from random bytes. Nobody can spend from them, so a payment to either one is lost for good.
+ *  They are for practice, where nothing is sent, and for quotes that nobody ever pays. mayPay() keeps real money away from both. */
 export const PRACTICE_ZEC = 'u1z57ahaac05kvtlckzr2ht20psahkazgwjzp5udgluwxcjkl8f8egqcmfkwvvttylj4a34epkcftutvw5xsqgndfrqhc4xvu5mcsmn4pt';
+export const COMPARE_ZEC = 'u12v2w8fr8hh0mpzc5xv9rg3h2kvykwfwfmnes7q5mgdguddjnja9khlulfjktqud0sn7r582uvv3j4hpce9dz0jsq6qs33zc0l5fvqya8';
+export const NOBODYS = 'Nobody owns this address. It is for practice, so a real reward sent there would be lost. Use one from your own wallet.';
+/** The page and the API both ask this before a quote, and again before a claim. */
+export const mayPay = (on: Network, zec: string) => !on.near || ![PRACTICE_ZEC, COMPARE_ZEC].includes(zec.trim().toLowerCase());

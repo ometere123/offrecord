@@ -8,7 +8,7 @@ import { MAX_LOCKED, MAX_MESSAGE, seal } from '../../../core/envelope';
 import { makeStamp } from '../../../core/stamp';
 import { NO_LOCK, State } from '../../../abi';
 import { practiceSeal } from '../../../api';
-import { networkOf, SOURCE, type Hex, type Line } from '../../../settings';
+import { COVER, networkOf, SOURCE, type Hex, type Line } from '../../../settings';
 import { bytes, day, short, usdt } from '../../../words';
 import { LinePanel, useLine, type Calls } from '../use-line';
 
@@ -116,10 +116,10 @@ export function TipForm({ line: which, cases, down }: { line: Line; cases: Liste
             ))}
           </fieldset>
         </section>
-        <section className="sheet night-sheet" aria-labelledby="before-title"><h2 id="before-title">Before you write</h2><p>Leave out details only you would know. Don’t use a work device or work Wi-Fi. For more cover, open this page in Tor or behind a VPN, because loading it shows your internet address to our host, Vercel.</p></section>
+        <section className="sheet night-sheet" aria-labelledby="before-title"><h2 id="before-title">Before you write</h2><p>Leave out details only you would know. Don’t use a work device or work Wi-Fi. Loading this page shows your internet address to our host, Vercel. {COVER}</p></section>
         <LinePanel line={line} />
         <section className="sheet paper last-sheet" aria-labelledby="write-title">
-          <h2 id="write-title">Your tip</h2>
+          <h2 id="write-title">Your tip</h2><p className="hint">If the time could point to you, send it at another time of day.</p>
           <div className="field"><label htmlFor="message">What do you know?</label><textarea id="message" rows={7} autoComplete="off" disabled={step !== 'write'} value={message} onChange={(e) => setMessage(e.target.value)} aria-describedby="message-count" /><p className="count" id="message-count">{bytes(message).toLocaleString('en-GB')} of {MAX_MESSAGE.toLocaleString('en-GB')} bytes{bytes(message) > MAX_MESSAGE && '. Too long.'}</p></div>
           <div className="field"><label htmlFor="locked">Keep this part locked until I claim (optional).</label><p className="hint" id="locked-hint">Put the proof here. The company sees that it exists, and can open it once you claim. By then it has already approved you, and it can’t take the reward back for 90 days.</p><textarea id="locked" rows={4} autoComplete="off" disabled={step !== 'write'} value={locked} onChange={(e) => setLocked(e.target.value)} aria-describedby="locked-hint locked-count" /><p className="count" id="locked-count">{bytes(locked)} of {MAX_LOCKED} bytes{bytes(locked) > MAX_LOCKED && '. Too long.'}</p></div>
           {bad && <p className="note bad" role="alert">{bad}</p>}

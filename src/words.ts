@@ -15,12 +15,13 @@ export type Evidence = {
   /** Is the refunded USDT really back at the claim key's address on BNB Chain? */
   back: boolean;
 };
-export type Word = 'Released' | 'Swapping' | 'Swapped' | 'Refunded' | 'Unclear' | 'Simulated';
+/** "Still checking" means that there is no real answer yet. It is neither paid nor failed. "Unclear" means that an answer came, but it does not add up. */
+export type Word = 'Swapping' | 'Swapped' | 'Refunded' | 'Still checking' | 'Unclear' | 'Simulated';
 export function wordFor(e: Evidence): Word {
-  if (!e.released) return 'Unclear';
+  if (!e.released) return 'Still checking';
   if (e.near === 'SIMULATED') return 'Simulated';
   if (e.near === 'SUCCESS') return e.zcash ? 'Swapped' : 'Swapping'; // Without a Zcash transaction there is nothing to show for it yet.
-  if (e.near === 'REFUNDED') return e.back ? 'Refunded' : 'Unclear'; // NEAR says so, but the money has not been seen.
+  if (e.near === 'REFUNDED') return e.back ? 'Refunded' : 'Still checking'; // NEAR says so, but the money has not been seen.
   if (['PENDING_DEPOSIT', 'KNOWN_DEPOSIT_TX', 'PROCESSING'].includes(e.near)) return 'Swapping';
-  return 'Unclear';
+  return ['FAILED', 'INCOMPLETE_DEPOSIT'].includes(e.near) ? 'Unclear' : 'Still checking';
 }

@@ -28,7 +28,7 @@ export function mayReach(flow: Flow, url: string): FlowRule {
 }
 /** What a tipster's browser still does without Nym, and why. */
 export const DIRECT = [
-  { does: 'Load the page itself', to: 'Vercel, our page host', why: 'A browser must fetch the page before Nym can run. Vercel sees the visitor’s internet address. Tor or a VPN hides it.' },
+  { does: 'Load the page itself', to: 'Vercel, our page host', why: 'A browser must fetch the page before Nym can run. Vercel sees the visitor’s internet address and that this page was opened, before any private line exists.' },
   { does: 'Get Nym’s list of servers', to: 'validator.nymtech.net', why: 'Nym’s code needs the list before it can connect.' },
   { does: 'Connect to a Nym gateway', to: 'wss, port 9001 only', why: 'This is the way into the mixnet.' },
   { does: 'Everything on the company desk', to: 'Two BNB Chain servers and the company’s wallet', why: 'The company is public.' },

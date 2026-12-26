@@ -8,7 +8,7 @@ import { checkQuote } from '../../../core/quote';
 import { checkZcashAddress } from '../../../core/zaddr';
 import { State } from '../../../abi';
 import type { CodeStatus } from '../../../net/calls';
-import { networkOf, PRACTICE_ZEC, type Hex, type Line } from '../../../settings';
+import { mayPay, networkOf, NOBODYS, PRACTICE_ZEC, type Hex, type Line } from '../../../settings';
 import { clock, day, usdt, wordFor, type Evidence } from '../../../words';
 import { LinePanel, useLine, type Calls } from '../use-line';
 
@@ -48,7 +48,7 @@ export function ClaimForm({ line: which }: { line: Line }) {
   };
 
   // ---------- the quote, and the four checks ----------
-  const address = checkZcashAddress(zec);
+  const typed = checkZcashAddress(zec), address = typed.ok && !mayPay(on, typed.address) ? { ok: false as const, why: NOBODYS } : typed;
   const getQuote = () => once('Asking for a quote, and checking it.', async (calls) => {
     const s = status!, k = keys.current!; if (!address.ok) return; setOffer(null); setAccepted(false);
     const r = await calls.api('quote', 'quote', on, await calls.signed(k.account, 'quote', on, s.tipId, address.address));
@@ -72,17 +72,17 @@ export function ClaimForm({ line: which }: { line: Line }) {
   // ---------- the claim ----------
   const getPaid = () => once(retrying ? 'Sending your USDT to the new quote.' : 'Signing, and sending the claim.', async (calls) => {
     const s = status!, o = offer!, k = keys.current!; if (!agreed) return;
+    if (!mayPay(on, o.address) || (on.near && o.payTo.toLowerCase() === o.ordinary.toLowerCase())) { setOffer(null); throw new Error(`We stopped. ${NOBODYS} Nothing was signed or sent.`); }
     if (Date.now() - o.at > 25 * 60_000) { setOffer(null); throw new Error('That quote is too old. Get a new one.'); }
     if (retrying) return retry(calls, s, o, k);
     const validUntil = calls.now() + VALID, lockKey = toHex(k.lockKey), signature = await k.account.signTypedData(claimTypedData(on.chain, on.contract, { tipId: s.tipId, payTo: o.payTo, validUntil, lockKey }));
     try {
-      const r = await calls.api('sendClaim', 'claim', on, { tipId: s.tipId, payTo: o.payTo, validUntil, lockKey, signature });
-      if (r.status !== 200) { // It may still have been paid before, so look at the chain first.
-        const seen = await lookUp(calls); if (seen?.state !== State.Paid) { setOffer(null); throw new Error(r.json.word === 'QuoteExpired' ? 'The relay was too slow and your signature ran out. Nothing was paid. Get a new quote.' : r.json.error === 'resting' ? 'Relay is resting. Nothing was sent. Try again later.' : `The claim was not accepted${r.json.word ? ` (${r.json.word})` : ''}. Nothing was paid. Get a new quote and try again.`); }
-      }
+      const r = await calls.api('sendClaim', 'claim', on, { tipId: s.tipId, payTo: o.payTo, validUntil, lockKey, signature }), { error, word } = r.json as { error?: string; word?: string };
+      // Only a clear refusal, made before anything was sent, means "nothing was paid". Anything else is not an answer, and the page goes and looks.
+      if (r.status !== 200 && (word || ['resting', 'not_our_quote', 'bad_claim'].includes(error ?? ''))) { const seen = await lookUp(calls); if (seen?.state === State.Approved) { setOffer(null); throw new Error(word === 'QuoteExpired' ? 'The relay was too slow and your signature ran out. Nothing was paid. Get a new quote.' : error === 'resting' ? 'Relay is resting. Nothing was sent. Try again later.' : `The claim was refused before it was sent${word ? ` (${word})` : ''}. Nothing was paid. Get a new quote and try again.`); } }
     } catch (e) { if (!(e instanceof calls.Unsure)) throw e; }
     // Whether or not an answer came back, the page looks it up. It never sends a second claim because the first is slow.
-    setPayout({ released: undefined, near: '', zcash: '', back: false, transaction: '', payTo: o.payTo, zec: '', at: Date.now(), trouble: '' }); void follow(calls, s, o.payTo);
+    setPayout({ released: undefined, near: '', zcash: '', back: false, transaction: '', payTo: o.payTo, zec: '', at: Date.now(), trouble: '' }); void follow(calls, s, o.payTo, validUntil);
   });
   async function retry(calls: Calls, s: CodeStatus, o: Offer, k: Keys) {
     if ((await calls.gasOf(on, k.account.address)) === 0n) {
@@ -95,7 +95,7 @@ export function ClaimForm({ line: which }: { line: Line }) {
 
   // ---------- following it ----------
   /** Asks every 10 seconds for 10 minutes, then every minute. Each word on the screen has its own evidence. */
-  async function follow(calls: Calls, s: CodeStatus, mine?: Hex) {
+  async function follow(calls: Calls, s: CodeStatus, mine?: Hex, until = 0) {
     const me = ++watching.current, k = keys.current!, from = Date.now(); let last = null as Payout | null;
     while (watching.current === me) {
       try {
@@ -104,13 +104,13 @@ export function ClaimForm({ line: which }: { line: Line }) {
         let near = String(r.json.status), back = false;
         if (near === 'REFUNDED') { const now = await calls.readCode(on, k.account.address); back = 'value' in now && now.value.back >= s.reward; if (!back && r.json.retryStatus) near = String(r.json.retryStatus); }
         last = { released: seen === undefined ? undefined : !!seen, near, zcash: String(r.json.zcash ?? ''), zec: String(r.json.zec ?? ''), back, transaction: String(r.json.transaction ?? ''), payTo: (seen && seen.payTo) || mine || '', at: Date.now(), trouble: '' };
-      } catch (e) { if (e instanceof calls.NoLine) { if (watching.current === me) { setPayout((p) => p && { ...p, trouble: 'the private line closed' }); } return; } last = last ? { ...last, trouble: 'the last check got no answer' } : null; }
+      } catch (e) { if (watching.current !== me) return; if (!last) setPayout((p) => p && { ...p, at: Date.now() }); if (e instanceof calls.NoLine) { if (watching.current === me) { setPayout((p) => p && { ...p, trouble: 'the private line closed' }); } return; } last = last ? { ...last, trouble: 'the last check got no answer' } : null; }
       if (watching.current !== me) return; if (last) setPayout(last);
-      if (!last?.released && Date.now() - from > 45_000) { // No sign of it yet. Ask the contract itself before saying anything.
+      if (!last?.released && until && calls.now() > until + 60) { // The signature has run out, so the contract would refuse it now. If both servers still show the reward locked, that is proof that it was not paid.
         const c = await calls.readCode(on, k.account.address).catch(() => undefined); if (watching.current !== me) return;
-        if (c && 'value' in c && c.value.state === State.Approved) { setPayout(null); setOffer(null); setBad('Your claim did not arrive. Nothing was paid. Get a new quote and try again. The contract pays once, so this is safe.'); return; }
+        if (c?.how === 'agree' && c.value.state === State.Approved && c.at > until) { setPayout(null); setOffer(null); setBad('Your claim ran out before BNB Chain took it. Both servers show the reward still locked for you. Get a new quote and try again.'); return; }
       }
-      const word = last ? wordFor(last) : 'Unclear'; if (word === 'Simulated' && practising && !read) await whatTheySee(calls, s); if (word === 'Swapped' || word === 'Refunded' || word === 'Simulated') return;
+      const word = last ? wordFor(last) : 'Still checking'; if (word === 'Simulated' && practising && !read) await whatTheySee(calls, s); if (word === 'Swapped' || word === 'Refunded' || word === 'Simulated') return;
       await pause(last?.released ? (Date.now() - from < 600_000 ? 10_000 : 60_000) : 3000);
     }
   }
@@ -145,7 +145,7 @@ export function ClaimForm({ line: which }: { line: Line }) {
             : s.state === State.Open ? <><h2 id="status-title" tabIndex={-1} ref={statusAt}>The company did not decide in time.</h2><p>Its time ran out on {day(s.decideBy)}. The reward goes back to it, and your locked part was never opened.</p></>
             : s.state === State.Returned ? <><h2 id="status-title" tabIndex={-1} ref={statusAt}>{mine ? 'Nobody claimed this reward in 90 days.' : 'The company did not decide in time.'}</h2><p>{mine ? 'It went back to the company.' : 'Its reward went back.'}</p></>
             : !mine ? <><h2 id="status-title" tabIndex={-1} ref={statusAt}>The company chose another tip.</h2><p>Your locked part was never opened.</p></>
-            : s.state === State.Approved ? <><h2 id="status-title" tabIndex={-1} ref={statusAt} className="big">You’re approved: {usdt(s.reward)} {on.tokenName}.</h2><p>Claim before {day(s.claimBy)}.</p></>
+            : s.state === State.Approved ? <><h2 id="status-title" tabIndex={-1} ref={statusAt} className="big">You’re approved: {usdt(s.reward)} {on.tokenName}.</h2><p>Claim before {day(s.claimBy)}. If the time could point to you, wait a while first.</p></>
             : <><h2 id="status-title" tabIndex={-1} ref={statusAt}>Released.</h2><p>The contract has paid this reward. Looking up what happened next.</p></>}
         </section>
       )}
@@ -168,11 +168,11 @@ export function ClaimForm({ line: which }: { line: Line }) {
 
       {payout && word && !retrying && (
         <section className="sheet paper last-sheet" aria-labelledby="progress-title" data-word={word}>
-          <h2 id="progress-title">{word === 'Unclear' && !payout.released ? 'Your claim is on its way' : word === 'Refunded' ? 'The swap didn’t go through.' : 'Your payout'}</h2>
+          <h2 id="progress-title">{!payout.released ? 'Still checking' : word === 'Refunded' ? 'The swap didn’t go through.' : 'Your payout'}</h2>
           <ol className="progress" role="status">
-            <li><i className={payout.released ? 'dot yes' : 'dot'} aria-hidden="true" /><strong>{payout.released ? 'Released by the contract' : payout.released === false ? 'Unclear' : 'Waiting for BNB Chain'}</strong><span className="hint">{payout.released ? <><a href={`${on.explorer}/tx/${payout.transaction}`} target="_blank" rel="noreferrer">See the transaction</a>. The link opens outside the private line.</> : payout.released === false ? `That transaction does not show your payout. We last looked at ${clock(payout.at)}.` : `We last looked at ${clock(payout.at)}. Nothing is sent twice.`}</span></li>
+            <li><i className={payout.released ? 'dot yes' : 'dot'} aria-hidden="true" /><strong>{payout.released ? 'Released by the contract' : 'Still checking'}</strong><span className="hint">{payout.released ? <><a href={`${on.explorer}/tx/${payout.transaction}`} target="_blank" rel="noreferrer">See the transaction</a>. The link opens outside the private line.</> : <>We are asking two BNB Chain servers for your payout, and we have no answer that proves it yet. This says nothing about whether it was paid. Last check: {clock(payout.at)}. Nothing is sent twice.</>}</span></li>
             {payout.released && word === 'Simulated' && <li><i className="dot" aria-hidden="true" /><strong>Swap to private ZEC <span className="tag">Simulated</span></strong><span className="hint">NEAR has no test network. With a real reward, NEAR would now swap the USDT and send private ZEC to your address. Once our first real payout is done, its real times will be shown here.</span></li>}
-            {payout.released && word !== 'Simulated' && word !== 'Refunded' && <li><i className={word === 'Swapped' ? 'dot yes' : 'dot'} aria-hidden="true" /><strong>{word === 'Released' ? 'Swapping' : word}</strong><span className="hint">{word === 'Swapped' ? `NEAR says it sent ${payout.zec} ZEC.` : word === 'Swapping' ? 'NEAR is working on it. This usually takes a few minutes.' : 'We have no clear answer from NEAR.'} Last check: {clock(payout.at)}{payout.trouble ? `, and ${payout.trouble}` : ''}.</span></li>}
+            {payout.released && word !== 'Simulated' && word !== 'Refunded' && <li><i className={word === 'Swapped' ? 'dot yes' : 'dot'} aria-hidden="true" /><strong>{word}</strong><span className="hint">{word === 'Swapped' ? `NEAR says it sent ${payout.zec} ZEC.` : word === 'Swapping' ? 'NEAR is working on it. This usually takes a few minutes.' : word === 'Unclear' ? `NEAR’s word for it is ${payout.near}. We can’t tell where the money is yet. A refund would come back to your code.` : 'We have no answer from NEAR yet.'} Last check: {clock(payout.at)}{payout.trouble ? `, and ${payout.trouble}` : ''}.</span></li>}
             {word === 'Swapped' && <li><i className="dot" aria-hidden="true" /><strong>Has it arrived?</strong><span className="hint">Only your wallet can tell. We can’t see it.</span></li>}
           </ol>
           {word === 'Refunded' && <><p>Your USDT is safe with your code.</p><p><button type="button" onClick={() => { watching.current++; setRetrying(true); setOffer(null); setZec(''); setAgreed(false); }}>Try again</button></p></>}

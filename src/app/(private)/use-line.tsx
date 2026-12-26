@@ -2,12 +2,12 @@
 // The private line, as the visitor sees it. Nym's code is downloaded only after the button is pressed.
 import { useEffect, useRef, useState } from 'react';
 import { wipe } from '../../net/storage';
+import { BLOCKED } from '../../settings';
 
 export type Calls = typeof import('../../net/calls');
 type Net = typeof import('../../net/net');
 export type LineState = 'preparing' | 'broken' | 'closed' | 'opening' | 'open' | 'failed' | 'finished';
 export const FAILED = 'The private line did not open. Nothing was sent. Try again.';
-export const BLOCKED = 'This network may be blocking the private line. Try a different network, such as home Wi-Fi or mobile data, or turn on a VPN.'; // The same words as in net.ts.
 
 export function useLine(opened: (calls: Calls) => void) {
   const [state, setState] = useState<LineState>('preparing'), [words, setWords] = useState(''), [tries, setTries] = useState<string[]>([]);

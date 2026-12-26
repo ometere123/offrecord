@@ -2,7 +2,7 @@
 // for a tipster. A test fails if one does. There is no direct connection to fall back to.
 // It keeps one Nym line open, and replaces it with a fresh one when it goes quiet, without reloading the page.
 // Browser only. Import it after the visitor presses the button, never from code that runs on our host.
-import { API_ORIGIN, ECHO_ORIGIN } from '../settings';
+import { API_ORIGIN, BLOCKED, ECHO_ORIGIN } from '../settings';
 import { mayReach, type Flow } from './flows';
 import { wipe } from './storage';
 type Mix = typeof import('@nymproject/mix-fetch');
@@ -61,7 +61,7 @@ function whyNoLine(e: unknown) {
   const sockets = standIn?.sockets ?? [], wrong = sockets.find((s) => !allowed(s));
   const why = !sockets.length ? "Nym's directory gave no gateway, or could not be reached." : sockets.some((s) => s.open) ? "Nym's gateway answered, but the line did not finish opening."
     : wrong ? `Nym picked a gateway on port ${wrong.port}${wrong.secure ? '' : ' without encryption'}. This page only allows secure connections on port ${PORT}, so the browser refused it. That is our rule, not your network.`
-    : 'This network may be blocking the private line. Try a different network, such as home Wi-Fi or mobile data, or turn on a VPN.';
+    : BLOCKED;
   return `${why} Nym said: ${tidy(e).replace(/[.\s]+$/, '')}.`;
 }
 
