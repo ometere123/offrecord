@@ -68,6 +68,7 @@ npm test
 | `npm run practice` | A robot browser takes the live practice line from start to finish |
 | `npm run report` | Measures the real Nym network, and writes the routing report. Run it on a normal home connection |
 | `npm run deploy:testnet` | Puts both contracts on the test network. Needs your own test wallet |
+| `npm run real` | The three runs with our own money. It only looks, unless the owner has given the exact words for a step. `RUN=testnet` rehearses it |
 
 | Folder | Holds |
 | --- | --- |
