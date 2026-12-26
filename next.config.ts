@@ -9,6 +9,7 @@ const PAGES: [string, string][] = [['/((?!tip(?:/|$)|claim(?:/|$)|desk$|trace$).
 
 const config: NextConfig = {
   poweredByHeader: false,
+  env: { COMMIT: process.env.VERCEL_GIT_COMMIT_SHA ?? '' }, // Public. The pages link to the code they were built from.
   distDir: process.env.TEST_DIST || '.next', // The browser tests build into their own folder.
   experimental: { globalNotFound: true }, // The site has two root layouts, so a missing page needs its own.
   turbopack: { root: import.meta.dirname },

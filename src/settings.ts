@@ -22,7 +22,11 @@ export const NEAR_ORIGIN = 'https://1click.chaindefuser.com';
 /** Repeats back the address it sees. Asked once, right after a line opens. */
 export const ECHO_ORIGIN = 'https://api.ipify.org';
 export const MIN_REWARD = 5, MAX_REWARD = 100;
+export const SITE = 'https://offrecord-two.vercel.app';
 export const SOURCE = 'https://github.com/ometere123/offrecord';
+/** The commit this site was built from. Vercel says which. Links to the code go to exactly that version. */
+export const COMMIT = process.env.COMMIT || '';
+export const sourceAt = (file = '') => (file ? `${SOURCE}/blob/${COMMIT || 'HEAD'}/${file}` : COMMIT ? `${SOURCE}/tree/${COMMIT}` : SOURCE);
 
 /** What the pages may recommend for hiding the page load. The owner is testing both on real devices: does the private line open in Tor Browser, and with a VPN on? If one fails, set it to false here and every page stops naming it. */
 const COVERS_YOU = { tor: true, vpn: true };

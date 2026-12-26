@@ -9,9 +9,11 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "hardhat test",
+    "test": "node scripts/test.ts",
     "deploy:testnet": "hardhat build && node --env-file-if-exists=.env scripts/deploy.ts",
-    "evidence": "node --env-file-if-exists=.env scripts/evidence.ts"
+    "evidence": "node --env-file-if-exists=.env scripts/evidence.ts",
+    "practice": "node scripts/practice.ts",
+    "report": "node scripts/report.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "6.0.0",

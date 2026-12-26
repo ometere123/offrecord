@@ -20,3 +20,4 @@ if (process.env.PAIR === 'new') {
 }
 if (saved.near && process.env.NEAR !== 'skip') for (const which of ['ordinary', 'private']) { const a = await nearKnows(saved.near[which].address); saved.near[which].word = a.word; saved.near.asked = at; console.log('NEAR,', which, '->', a.word); }
 writeFileSync(FILE, JSON.stringify({ ...saved, attacks: { asked: at, answers: attacks } }, null, 2) + '\n');
+await import('./documents.ts').then((d) => d.writeDocuments());

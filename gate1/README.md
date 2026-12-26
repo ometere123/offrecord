@@ -50,6 +50,6 @@ To include check 2, add two unfunded deposit addresses to the link: `#private=0x
 
 ## The public test site
 
-A Cloudflare Worker called `offrecord-gate1`, built from this folder. It holds no key and no wallet, its request logs are off, and every page asks search engines not to list it. **Keep it for now:** `/tip` still checks its line against it. Delete it, together with its build trigger, once our own API can answer.
+A Cloudflare Worker called `offrecord-gate1`, built from this folder. It holds no key and no wallet, its request logs are off, and every page asks search engines not to list it. `/tip` now checks its line against our own API at `/v1/health`. This Worker can be deleted, together with its build trigger, once that has worked over the real Nym network on a phone or a laptop.
 
 `page/core/` is copied unchanged from the reference folder.

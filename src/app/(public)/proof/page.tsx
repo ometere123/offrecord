@@ -2,13 +2,13 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { LIMITS, THREATS, WHO } from '../../../facts';
 import { DIRECT, FLOWS } from '../../../net/flows';
-import { cases, deployed, gate1, ORDINARY, PRIVATE, ROUTES, savedDay, TESTS, WAITING } from '../../../saved';
-import { NETWORKS, SOURCE } from '../../../settings';
+import { cases, deployed, gate1, ORDINARY, PRIVATE, ROBOT, robotWords, ROUTES, savedDay, TESTS, WAITING } from '../../../saved';
+import { sourceAt, COMMIT, NETWORKS, SOURCE } from '../../../settings';
 import { Frame } from '../../../ui/frame';
 import { Table } from '../../../ui/table';
 
 export const metadata: Metadata = { title: 'Proof | Offrecord' };
-const commit = process.env.VERCEL_GIT_COMMIT_SHA ?? '', on = NETWORKS[97];
+const on = NETWORKS[97];
 const Out = ({ to, children }: { to: string; children: ReactNode }) => <a href={to} target="_blank" rel="noreferrer">{children}</a>;
 const host = (h: readonly string[]) => h.map((x) => new URL(x).hostname).filter((x, i, all) => all.indexOf(x) === i).join(', ');
 const speed = (s: { runs: number; failed: number; middle: number; worst: number } | null) => (s ? `${s.middle} s, worst ${s.worst} s, ${s.failed} of ${s.runs} failed` : 'Not measured');
@@ -53,11 +53,12 @@ export default function Proof() {
         <section id="tests" className="part"><h2>Tests</h2>
           {TESTS.ran ? <><p className="lead">{TESTS.passed} passed and {TESTS.failed} failed on {savedDay(TESTS.ran)}, in {TESTS.browsers!.join(' and ')}.</p><div className="plain">{TESTS.list!.map((g) => <div key={g.group}><h3>{g.group}</h3>{g.tests.map((t) => <p key={t}>{t}</p>)}</div>)}</div></> : <p className="lead">The saved result of the last full run goes here.</p>}
           <p className="soft">The browser tests run the real pages, the real API code and the real contract on one computer. Nym’s network is played by a stand-in there, so these tests do not prove that a real Nym line opens. Only the runs on real devices above do.</p>
-          <pre>npm ci{'\n'}npx playwright install chromium webkit{'\n'}npm test</pre></section>
+          <h3>A robot on the live practice line</h3><Table name="Robot runs" head={['Way', 'Result']} rows={[['Over the real Nym network', robotWords(ROBOT.real)], ['With a stand-in for Nym, so it checks our site and API but says nothing about Nym', robotWords(ROBOT['stand-in'])]]} />
+          <h3>Run them yourself</h3><pre>npm ci{'\n'}npx playwright install --with-deps chromium webkit{'\n'}npm test</pre></section>
 
         <section id="limits" className="part"><h2>Limits</h2><div className="plain">{LIMITS.map(([t, d]) => <div key={t}><h3>{t}</h3><p>{d}</p></div>)}</div></section>
 
-        <section id="code" className="part part-end"><h2>The code</h2><p>{commit ? <>This page was built from commit <Out to={`${SOURCE}/commit/${commit}`}><code>{commit.slice(0, 12)}</code></Out>. </> : null}All of it is open on <Out to={SOURCE}>GitHub</Out>, under the MIT licence.</p></section>
+        <section id="code" className="part part-end"><h2>The code</h2><p>{COMMIT ? <>This page was built from commit <Out to={`${SOURCE}/commit/${COMMIT}`}><code>{COMMIT.slice(0, 12)}</code></Out>. </> : null}All of it is open on <Out to={sourceAt()}>GitHub</Out>, under the MIT licence.</p></section>
       </div>
     </Frame>
   );

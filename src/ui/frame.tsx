@@ -1,6 +1,6 @@
 // The same nav and footer on every page. Plain links only: they work without JavaScript, nothing is fetched ahead, and /tip and /claim load whole, with their own strict policy.
 import type { ReactNode } from 'react';
-import { LIVE, SOURCE } from '../settings';
+import { sourceAt, LIVE } from '../settings';
 
 const LINKS = [['/tip', 'Send a tip'], ['/claim', 'Claim'], ['/desk', 'For companies'], ['/trace', 'Trace'], ['/proof', 'Proof']] as const;
 const TRY = '/tip?line=practice';
@@ -22,7 +22,7 @@ export function Frame({ here, children }: { here?: string; children: ReactNode }
         <div className="foot-about"><p className="brand"><i aria-hidden="true" />Offrecord</p><p>A company pays a reward to someone it can never name.</p><p className="warn">Hackathon build. Not audited. Do not use it for a tip that could put you in danger.</p></div>
         <nav aria-label="Use it"><h2>Use it</h2><a href="/tip">Send a tip</a><a href="/claim">Claim</a><a href="/desk">For companies</a></nav>
         <nav aria-label="Check it"><h2>Check it</h2><a href="/trace">Trace</a><a href="/proof">Proof</a><a href="/judges">For judges</a></nav>
-        <nav aria-label="Code"><h2>Code</h2><a href={SOURCE} rel="noreferrer">GitHub</a></nav>
+        <nav aria-label="Code"><h2>Code</h2><a href={sourceAt()} rel="noreferrer">GitHub</a></nav>
       </div></footer>
     </>
   );

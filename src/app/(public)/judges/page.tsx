@@ -1,13 +1,12 @@
 import type { Metadata } from 'next';
 import { deployed } from '../../../saved';
-import { NETWORKS, SOURCE } from '../../../settings';
+import { sourceAt, NETWORKS } from '../../../settings';
 import { PATHS, TRACKS } from '../../../tracks';
 import { Frame } from '../../../ui/frame';
 import { Table } from '../../../ui/table';
 
 export const metadata: Metadata = { title: 'For judges | Offrecord' };
-const at = process.env.VERCEL_GIT_COMMIT_SHA ?? 'HEAD';
-const out = (raw: string, to = raw.replace('code:', `${SOURCE}/blob/${at}/`)) => (to.startsWith('https:') ? { href: to, target: '_blank', rel: 'noreferrer' } : { href: to });
+const out = (raw: string, to = raw.startsWith('code:') ? sourceAt(raw.slice(5)) : raw) => (to.startsWith('https:') ? { href: to, target: '_blank', rel: 'noreferrer' } : { href: to });
 
 export default function Judges() {
   return (
