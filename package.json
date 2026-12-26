@@ -10,7 +10,8 @@
     "build": "next build",
     "start": "next start",
     "test": "hardhat test",
-    "deploy:testnet": "hardhat build && node --env-file-if-exists=.env scripts/deploy.ts"
+    "deploy:testnet": "hardhat build && node --env-file-if-exists=.env scripts/deploy.ts",
+    "evidence": "node --env-file-if-exists=.env scripts/evidence.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "6.0.0",

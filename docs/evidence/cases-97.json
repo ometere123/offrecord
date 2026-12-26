@@ -1,0 +1,55 @@
+{
+  "network": "BSC testnet (97)",
+  "date": "2026-12-26",
+  "cases": [
+    {
+      "case": 2,
+      "about": "Listed on Send a tip. Northgate Rail is an invented company.",
+      "reward": "25 Practice USDT",
+      "transactions": {
+        "Case opened, reward locked": "https://testnet.bscscan.com/tx/0xe128d4fe8f398d3148ed743717fd62c4e9732840ac81c5331bb4b0e960b77664"
+      }
+    },
+    {
+      "case": 3,
+      "about": "Listed on Send a tip. Lumen Foods is an invented company.",
+      "reward": "40 Practice USDT",
+      "transactions": {
+        "Case opened, reward locked": "https://testnet.bscscan.com/tx/0x9fcf2ae89208e6b113374504dd4ea05534ae20f781079873ae13204d94c4836f"
+      }
+    },
+    {
+      "case": 4,
+      "about": "Kept for the Trace page: open, with one sealed tip.",
+      "reward": "5 Practice USDT",
+      "tip": 2,
+      "transactions": {
+        "Case opened, reward locked": "https://testnet.bscscan.com/tx/0x2d3a313a7228eeda217825e0668abc1c9d82c4cd85b94198c549c9430d2d7380",
+        "Sealed tip posted": "https://testnet.bscscan.com/tx/0xae13149b2d9d51e3f88a5e0bd9bf6b61561737e4e095e35efa4af54fe07f367a"
+      }
+    },
+    {
+      "case": 5,
+      "about": "Kept for the Trace page: one approved tip that nobody has claimed.",
+      "reward": "5 Practice USDT",
+      "tip": 3,
+      "transactions": {
+        "Case opened, reward locked": "https://testnet.bscscan.com/tx/0xa0edff3b8dfb6ed062402218577489a82ba8c45ab37f9d6c49e5ce5dd678c22d",
+        "Sealed tip posted": "https://testnet.bscscan.com/tx/0x50b3228c5342435d3f7234289c85cf1d28897c996da67263bfaf7f57f436fd01",
+        "Tip approved": "https://testnet.bscscan.com/tx/0xd062a99076c4a9b138894bdd04590c8822bb55a9d12821977cc05d9c017a3104"
+      }
+    },
+    {
+      "case": 6,
+      "about": "Kept for the Trace page: paid.",
+      "reward": "5 Practice USDT",
+      "tip": 4,
+      "transactions": {
+        "Case opened, reward locked": "https://testnet.bscscan.com/tx/0x2895d4862e1274ba0a73295cbb51bd37b050f0c21294c7c237821fb1279043d1",
+        "Sealed tip posted": "https://testnet.bscscan.com/tx/0x7f2a42932c8a7cad9bd55762a7728692103eae88e184ed235dc139086363c37e",
+        "Tip approved": "https://testnet.bscscan.com/tx/0xa357df91c89e0f0084c1ba3f3478664b50321f4e205d84dd036f68a389285a48",
+        "Reward released": "https://testnet.bscscan.com/tx/0xc1514e922c6e389bf9ecb329bc0a32e36a0cf27fee3e33af4fe8536c22701967"
+      }
+    }
+  ]
+}
