@@ -1,0 +1,5 @@
+/* Shared by the three heroes. Every element's normal style is its finished state, so with reduced motion or no JavaScript the page simply starts finished. */
+[data-hero]:not([data-go]) * { animation-play-state: paused !important; }
+@media (prefers-reduced-motion: reduce) { [data-hero] *, [data-hero] *::before, [data-hero] *::after { animation: none !important; transition: none !important; } }
+@media (scripting: none) { [data-hero] * { animation: none !important; } }
+@keyframes strike { from { transform: scaleX(0); } to { transform: scaleX(1); } }

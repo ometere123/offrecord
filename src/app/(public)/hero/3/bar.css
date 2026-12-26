@@ -1,0 +1,42 @@
+.bar3 { --page: #ddd5c3; --cream: #f7f1e3; background: var(--page); color: var(--ink); position: relative; overflow: hidden; isolation: isolate; }
+.bar3-top { position: absolute; z-index: 3; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: center; padding: 22px clamp(20px, 4vw, 64px); }
+.bar3-top a { text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; } .bar3-top .brand { font: 600 23px/1 var(--serif); letter-spacing: -.01em; gap: 11px; } .bar3-top .brand i { width: 30px; height: 13px; background: #050505; }
+.bar3-top .tip { font-weight: 600; font-size: 15px; min-height: 32px; border-bottom: 2px solid currentColor; }
+.bar3 main { display: grid; position: relative; }
+.bar3 h1 { display: grid; font: 700 clamp(60px, 9.3vw, 190px)/.9 var(--serif); letter-spacing: -.045em; } .bar3 .off { color: var(--cream); }
+.bar3-slab { background: #060606 no-repeat; background-size: cover; z-index: 0; }
+/* Always above the slab, moving or not. */
+.bar3 h1, .bar3-ask, .bar3-record, .bar3-three { position: relative; z-index: 1; }
+.bar3 .off, .bar3-ask, .bar3-slab { animation: bar3-slide .8s cubic-bezier(.7, 0, .16, 1) .55s both; }
+@keyframes bar3-slide { from { transform: translateX(100vw); } to { transform: none; } }
+.bar3-ask { color: #e9e3d6; } .bar3-line { font-size: clamp(17px, 1.3vw, 22px); max-width: 27em; }
+.bar3-buttons { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+.bar3-buttons a { min-height: 56px; padding: 0 24px; display: inline-flex; align-items: center; justify-content: center; font-weight: 600; text-decoration: none; transition: background-color .2s, color .2s; }
+.bar3-buttons .first { background: var(--cream); color: #0b0b0b; } .bar3-buttons .first:hover { background: #fff; }
+.bar3-buttons .second { border: 2px solid var(--cream); color: var(--cream); } .bar3-buttons .second:hover { background: var(--cream); color: #0b0b0b; }
+/* The record, printed on the page. */
+.bar3-record { font: 500 clamp(16px, 1.25vw, 20px)/1.2 var(--mono); } .bar3-record > div { display: flex; align-items: center; justify-content: space-between; border-top: 1.5px solid rgb(20 20 20 / .32); min-height: clamp(38px, 5.2svh, 54px); }
+.bar3-record .case { border-top: 5px solid var(--ink); min-height: clamp(50px, 6.8svh, 70px); } .bar3-record .case dt { font: 700 clamp(26px, 2vw, 34px)/1 var(--serif); letter-spacing: -.02em; }
+.bar3-record .example { color: #7a120c; border: 2px solid #7a120c; padding: 4px 10px; font-size: 14px; display: inline-block; transform: rotate(-2deg); }
+.bar3-record .tick { display: block; width: 19px; height: 10px; border: solid var(--ink); border-width: 0 0 3px 3px; transform: rotate(-45deg) translate(2px, -2px); }
+.bar3-record .payee dd { flex: 1; align-self: stretch; } .bar3-record .bar { display: block; height: 100%; background: #060606; transform-origin: 100% 50%; animation: strike .6s cubic-bezier(.6, 0, .3, 1) 1.3s both; }
+.bar3-three { display: flex; font: 500 14px/1.4 var(--mono); } .bar3-foot { position: relative; padding: 18px clamp(20px, 4vw, 64px); font-size: 14px; background: #060606; color: #cfc8b9; }
+
+@media (min-width: 900px) and (orientation: landscape) {
+  .bar3 main { min-height: min(100svh, 74vw); grid-template: auto 1fr auto / 60% 40%; padding: clamp(96px, 13svh, 132px) 0 0; background: var(--page) url(/img/page-wide.webp) 0 50% / cover; }
+  .bar3 h1 { grid-area: 1 / 1 / 2 / 3; grid-template-columns: subgrid; font-size: min(9.3vw, 19.5svh); } .bar3 .on { padding-left: clamp(20px, 4vw, 64px); max-width: 5.4em; } .bar3 .off { padding-left: 3.4vw; max-width: 3.7em; }
+  .bar3-slab { position: absolute; inset: 0 0 0 60%; background-image: url(/img/slab-wide.webp); background-position: 0 0; box-shadow: -5px 0 9px rgb(38 28 12 / .5), -26px 0 60px rgb(38 28 12 / .42); }
+  .bar3-ask { grid-area: 2 / 2; padding: clamp(28px, 5svh, 56px) clamp(20px, 3.4vw, 56px) 24px 3.4vw; }
+  .bar3-record { grid-area: 2 / 1 / 4 / 2; align-self: end; margin: 30px 0 clamp(30px, 5svh, 52px) clamp(20px, 4vw, 64px); } .bar3-record > div { margin-right: 5.5vw; }
+  /* The bar over the name grows out of the slab, so the two are one shape. */
+  .bar3-record .payee { margin-right: -2px; gap: 5vw; } .bar3-record .payee { min-height: clamp(48px, 6.6svh, 68px); }
+  .bar3-three { grid-area: 3 / 2; padding: 0 3.4vw clamp(30px, 5svh, 52px); flex-wrap: wrap; gap: 4px 24px; color: #d5cebf; animation: bar3-slide .8s cubic-bezier(.7, 0, .16, 1) .55s both; } .bar3-top .tip { color: var(--cream); animation: bar3-slide .8s cubic-bezier(.7, 0, .16, 1) .55s both; }
+}
+@media (max-width: 899px), (orientation: portrait) {
+  /* On a phone the slab is a bar straight across the page: paper, bar, paper. */
+  .bar3 main { grid-template-rows: auto auto auto auto auto; background: var(--page) url(/img/page-tall.webp) 50% 0 / 100% auto; padding-top: 92px; }
+  .bar3 h1 { grid-area: 1 / 1 / 3 / 2; grid-template-rows: subgrid; font-size: clamp(56px, 17.4vw, 148px); } .bar3 .on { padding: 0 20px 30px; max-width: 5.6em; } .bar3 .off { padding: 30px 20px 0; }
+  .bar3-slab { grid-area: 2 / 1 / 4 / 2; background-image: url(/img/slab-tall.webp); background-position: 50% 0; box-shadow: 0 -3px 8px rgb(38 28 12 / .4), 0 12px 34px rgb(38 28 12 / .5); }
+  .bar3-ask { grid-area: 3 / 1; padding: 18px 20px 34px; } .bar3-buttons { margin-top: 22px; } .bar3-buttons a { flex: 1 1 260px; }
+  .bar3-record { padding: 0 20px; margin-top: 44px; } .bar3-record > div { min-height: 46px; } .bar3-record .payee { gap: 24px; margin-right: -20px; min-height: 56px; } .bar3-three { flex-direction: column; gap: 6px; padding: 26px 20px 34px; }
+}

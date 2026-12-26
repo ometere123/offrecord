@@ -1,0 +1,12 @@
+/* Every public page. Locked to light mode: an iPhone in dark mode once made typed text invisible. */
+:root { color-scheme: light; --paper: #f7f4ec; --ink: #141414; --red: #b3261e; --rule: #d8d2c4; }
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 17px/1.55 var(--sans); -webkit-font-smoothing: antialiased; }
+h1, p, dl, dd, ul, figure { margin: 0; padding: 0; }
+ul { list-style: none; }
+a { color: inherit; }
+img { display: block; max-width: none; }
+input, textarea, select { color: var(--ink); background: #fff; -webkit-text-fill-color: var(--ink); caret-color: var(--ink); }
+:focus-visible { outline: 3px solid currentColor; outline-offset: 4px; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
