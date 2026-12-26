@@ -1,6 +1,6 @@
 // Sends transactions for one chain, one at a time and in order. Everything the API does happens here.
 // It never sees an internet address or a header: worker.ts passes on only the body. It writes no logs.
-// It keeps: the next transaction number, used stamps, daily totals, how often a tip got gas for a retry, and the public address and transaction of each payout.
+// It keeps: the next transaction number, used stamps, daily totals, and the public address and transaction of each payout. After a refund, also NEAR's address for the last new quote, and how often that tip got gas.
 // For one hour it also keeps when each tip asked for a quote, and the one-time address NEAR gave for it. It never keeps a ZEC address.
 import { encodeEventTopics, encodeFunctionData, keccak256, parseEventLogs, recoverMessageAddress, toHex as hexOf, type Hex, type Log } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
