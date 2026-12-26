@@ -7,3 +7,5 @@ next-env.d.ts
 near-check-result.json
 .env*
 .dev.vars
+artifacts/
+cache/
