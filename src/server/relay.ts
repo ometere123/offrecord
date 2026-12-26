@@ -30,7 +30,7 @@ class No extends Error { code: string; status: number; constructor(code: string,
 const nothingHere = () => new No('nothing_here', 404);
 const TIPS_A_DAY = { 56: 50, 97: 300 } as const, PRACTICE_A_DAY = 200, QUOTES_AN_HOUR = 5, FLOOR = 100_000_000n; // 0.1 gwei
 /** In blocks. On 26 December 2026 the one public server that searches events went back 10,078 of them, and took at most 10,000 at once. The overlap covers servers that are a little behind each other. */
-const REACH = 9_500, STEP = 5_000, OVERLAP = 400;
+const REACH = 9_500, STEP = 5_000, OVERLAP = 400, EVERY = 300; // Seconds between two searches.
 const wait = (ms: number) => new Promise<void>((yes) => setTimeout(yes, ms));
 const isHex = (v: unknown, bytes: number): v is Hex => typeof v === 'string' && new RegExp(`^0x[0-9a-fA-F]{${bytes * 2}}$`).test(v);
 const isCount = (v: unknown): v is number => Number.isInteger(v) && (v as number) > 0 && (v as number) < 2 ** 32;
@@ -47,6 +47,7 @@ export class Relay {
   async run(path: string, body: Body): Promise<Answer> {
     const work = { health: () => this.health(), tip: () => this.tip(body), quote: () => this.quote(body), claim: () => this.claim(body), payout: () => this.payout(body), gas: () => this.gas(body), practice: () => this.practice(body) }[path];
     if (!work) return { status: 404, body: { error: 'nothing_here' } };
+    if (ready(this.net)) await this.#wake(EVERY * 1000).catch(() => {}); // If the alarm ever stopped, the next request starts it again.
     try { return { status: 200, body: await work() }; }
     catch (e) {
       if (e instanceof No) return { status: e.status, body: { error: e.code } };
@@ -174,7 +175,7 @@ export class Relay {
   }
   // ---------- payouts that did not come from us ----------
   /** Anyone may send a signed claim to the contract, so a reward can be paid without our API, or by someone's copy of a claim that we sent too.
-   *  Nobody can look that up hours later: of our two public servers, one refuses every event search and the other goes back only about 75 minutes on mainnet. So worker.ts runs this every five minutes, and each payout is noted while it can still be found.
+   *  Nobody can look that up hours later: of our two public servers, one refuses every event search and the other goes back only about 75 minutes on mainnet. So alarm() runs this every five minutes, and each payout is noted while it can still be found.
    *  A search only names a transaction. It counts once its receipt shows the contract's own RewardPaid event. */
   watch() { return this.#once('watch', () => this.#search()); }
   async #search(): Promise<void> {
@@ -243,8 +244,10 @@ export class Relay {
   async #queueReading(caseId: number, tipId: number) { await this.store.put(`read:${tipId}`, caseId); await this.#wake(2000); }
   /** Makes sure that alarm() runs within this time. */
   async #wake(ms: number) { const at = await this.store.getAlarm(); if (!at || at > Date.now() + ms + 1000) await this.store.setAlarm(Date.now() + ms); }
-  /** Runs about two seconds after a tip lands. The practice company opens each new tip in its own cases and approves the first one it can read. */
+  /** Runs every five minutes to look for payouts, and about two seconds after a tip lands. The practice company opens each new tip in its own cases and approves the first one it can read. */
   async alarm() {
+    await this.#wake(EVERY * 1000); // First, so that it always runs again, whatever happens below.
+    if (this.#now() - ((await this.store.get<Searched>('searched'))?.at ?? 0) >= EVERY - 30) await this.watch().catch(() => {}); // The next alarm starts where this one stopped.
     const waiting = await this.store.list<number>({ prefix: 'read:', limit: 10 }); let again = false;
     for (const [key, caseId] of waiting) {
       const tipId = Number(key.slice(5));

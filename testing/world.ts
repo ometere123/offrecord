@@ -76,9 +76,9 @@ export class World {
     if (q.method === 'eth_getTransactionReceipt') { const r = await p.request({ method: q.method, params: q.params }).catch(() => null); return r && Number(r.blockNumber) < oldest ? archive : undefined; }
     const { fromBlock, toBlock } = q.params![0] as { fromBlock: Hex; toBlock: Hex }, to = toBlock === 'latest' as string ? head : Number(toBlock); return Number(fromBlock) < oldest ? archive : to - Number(fromBlock) > 10_000 ? { code: -32602, message: 'query exceeds max block range 10000' } : undefined;
   }
-  /** Moves everybody's clock on, five minutes at a time. BNB Chain makes about 667 blocks in five minutes, and Cloudflare wakes our API once. */
+  /** Moves everybody's clock on, five minutes at a time. BNB Chain makes about 667 blocks in five minutes, and Cloudflare rings our API's alarm once. */
   async later(seconds: number) {
-    for (let s = 0; s < seconds; s += 300) { this.#shift += 300_000; for (const [chain, p] of this.chains) { await p.request({ method: 'evm_setNextBlockTimestamp', params: [`0x${Math.floor(Date.now() / 1000).toString(16)}`] }); await p.request({ method: 'evm_mine' }); await p.request({ method: 'hardhat_mine', params: ['0x29a', '0x0'] }); await this.relays.get(chain)!.watch().catch(() => {}); } }
+    for (let s = 0; s < seconds; s += 300) { this.#shift += 300_000; for (const [chain, p] of this.chains) { await p.request({ method: 'evm_setNextBlockTimestamp', params: [`0x${Math.floor(Date.now() / 1000).toString(16)}`] }); await p.request({ method: 'evm_mine' }); await p.request({ method: 'hardhat_mine', params: ['0x29a', '0x0'] }); await this.relays.get(chain)!.alarm(); } }
   }
   async chainAnswer(origin: string, body: string): Promise<string> { const chain: 56 | 97 = NETWORKS[97].servers.includes(origin) ? 97 : 56, q = JSON.parse(body) as Rpc | Rpc[]; await this.tick(chain); const one = async (x: Rpc) => { const no = await this.#refused(origin, chain, x); if (no) return { jsonrpc: '2.0', id: x.id, error: no }; const old = this.behind?.(origin, x); return old === undefined ? this.#rpc(chain, x) : { jsonrpc: '2.0', id: x.id, result: old }; }; return JSON.stringify(Array.isArray(q) ? await Promise.all(q.map(one)) : await one(q)); }
   /** A simulated chain stands still when nothing happens. This keeps its clock near ours. */
