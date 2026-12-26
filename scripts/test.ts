@@ -8,7 +8,7 @@ import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const chosen = process.argv.slice(2), files = readdirSync('test').filter((f) => f.endsWith('.ts') && (!chosen.length || chosen.includes(f.slice(0, -3)))).map((f) => `test/${f}`), report = join(tmpdir(), `offrecord-tests-${process.pid}.xml`), began = Date.now();
+const chosen = process.argv.slice(2), files = readdirSync('test').filter((f) => f.endsWith('.ts') && (!chosen.length || chosen.some((c) => f === `${c}.ts` || f.startsWith(`${c}-`)))).map((f) => `test/${f}`), report = join(tmpdir(), `offrecord-tests-${process.pid}.xml`), began = Date.now();
 const site = { ...process.env, NEXT_TELEMETRY_DISABLED: '1', TEST_DIST: '.next-test', NEXT_PUBLIC_CHAIN: '56', NEXT_PUBLIC_CONTRACT_56: '0x56000000000000000000000000000000000000f1' }; // That contract exists only in the simulation.
 const step = (what: string, args: string[], env = process.env) => { console.log(what); const r = spawnSync(process.execPath, args, { env, encoding: 'utf8' }); if (r.status) { console.error(r.stdout, r.stderr); process.exit(1); } };
 if (process.env.BUILT !== '1') { step('Compiling the contract…', ['node_modules/hardhat/dist/src/cli.js', 'build']); step('Building the site…', ['node_modules/next/dist/bin/next', 'build'], site); }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { after, before, describe, it } from 'node:test';
+import { afterEach, beforeEach, describe, it } from 'node:test';
 import { encodeFunctionData, parseEther } from 'viem';
 import { ask, OFFRECORD, read, TOKEN } from '../src/abi.ts';
 import { fromHex, toHex } from '../src/core/bytes.ts';
@@ -10,7 +10,8 @@ import { names, open } from '../testing/browsers.ts';
 import { World } from '../testing/world.ts';
 
 void describe('The company desk', () => {
-  let w: World; before(async () => { w = await World.start(); await w.site(); }); after(() => w.stop());
+  // A clean world for each test, so that one browser never sees what the other did.
+  let w: World; beforeEach(async () => { w = await World.start(); await w.site(); }); afterEach(() => w.stop());
   for (const name of names) void it(`${name}: a company opens a case, reads the tips, ignores a copied one, approves, and sees the locked part after the claim`, async () => {
     const b = await open(name, { width: 360 });
     try {

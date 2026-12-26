@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { after, before, describe, it } from 'node:test';
+import { afterEach, beforeEach, describe, it } from 'node:test';
 import { names, open, type Browser } from '../testing/browsers.ts';
 import { EXIT, World } from '../testing/world.ts';
 
@@ -8,7 +8,8 @@ const EMPTY = { databases: [], local: [], session: [], cookies: '' };
 const codeOn = (b: Browser) => b.run(() => document.querySelector('[data-code]')!.textContent) as Promise<string>;
 
 void describe('The practice line', () => {
-  let w: World; before(async () => { w = await World.start(); await w.site(); }); after(() => w.stop());
+  // A clean world for each test, so that one browser never sees what the other did.
+  let w: World; beforeEach(async () => { w = await World.start(); await w.site(); }); afterEach(() => w.stop());
   for (const name of names) void it(`${name}: practice line from start to finish, then a claim from a clean browser with the code alone`, async () => {
     let b = await open(name, { width: 360 }); let code = '';
     try {
