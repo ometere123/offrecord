@@ -1,0 +1,6 @@
+/* Plain on purpose. The design comes after the iPhone test. */
+body { margin: 0; font: 1rem/1.5 system-ui, sans-serif; color: #161616; background: #fff; }
+main { max-width: 42rem; margin: 0 auto; padding: 1rem; overflow-wrap: anywhere; }
+button { min-height: 44px; padding: .5rem 1rem; font: inherit; }
+textarea { box-sizing: border-box; width: 100%; font: inherit; }
+.results { height: 22rem; font: .8rem/1.4 ui-monospace, monospace; }
