@@ -1,0 +1,16 @@
+{
+  "name": "offrecord-api",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  // Off on purpose. Nothing about a visitor is ever recorded.
+  "observability": { "enabled": false },
+  "send_metrics": false,
+  "durable_objects": { "bindings": [{ "name": "RELAY", "class_name": "RelayObject" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RelayObject"] }],
+  // Not secret. Secrets are entered with "wrangler secret put": ONECLICK_API_KEY, RELAY_KEY_TESTNET, PRACTICE_COMPANY_KEY, later RELAY_KEY_BSC.
+  // COMPARE_ZEC was made from random bytes. Nobody can spend from it, and only quotes that are never funded name it.
+  "vars": { "PRIVATE_ROUTE": "on", "COMPARE_ZEC": "u12v2w8fr8hh0mpzc5xv9rg3h2kvykwfwfmnes7q5mgdguddjnja9khlulfjktqud0sn7r582uvv3j4hpce9dz0jsq6qs33zc0l5fvqya8" }
+}

@@ -27,13 +27,17 @@
   },
   "include": [
     "next-env.d.ts",
+    "cases.config.ts",
     "src/**/*.ts",
     "src/**/*.tsx",
     ".next/types/**/*.ts",
-    ".next/dev/types/**/*.ts"
+    ".next/dev/types/**/*.ts",
+    ".next-test/types/**/*.ts",
+    ".next-test/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",
-    "gate1"
+    "gate1",
+    "src/server/worker.ts"
   ]
 }
