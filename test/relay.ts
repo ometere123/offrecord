@@ -15,6 +15,10 @@ void describe('The API', () => {
     assert.deepEqual(got.map((r) => r.status), Array(20).fill(200)); const b = got.map((r) => r.body as { tipId: number; transaction: string }); assert.equal(new Set(b.map((x) => x.tipId)).size, 20);
     const sent = await Promise.all(b.map((x) => w.chains.get(97)!.request({ method: 'eth_getTransactionByHash', params: [x.transaction] }))); assert.equal(new Set(sent.map((t) => t.nonce)).size, 20); assert.equal(new Set(sent.map((t) => t.from)).size, 1); for (const t of tips) assert.ok((await w.status(97, t.code)).tipId);
   });
+  void it('all 20 still land when the BNB Chain servers both refuse some of them', async () => {
+    const caseId = await w.openCase(97), tips = await Promise.all(Array.from({ length: 20 }, () => w.sealed(97, caseId))); let n = 0; w.busy = (method) => method === 'eth_sendRawTransaction' && n++ % 5 < 2; // Two in a row, so that both servers refuse the same transaction.
+    const got = await Promise.all(tips.map((t) => w.api('tip', t.body))); w.busy = undefined; assert.deepEqual(got.map((r) => r.status), Array(20).fill(200)); assert.equal((await w.status(97, tips[0]!.code)).case.tipCount, 20);
+  });
   void it('a tip sent twice, one after the other or at the same moment, lands once', async () => {
     const caseId = await w.openCase(97), a = await w.sealed(97, caseId), b = await w.sealed(97, caseId); await w.api('tip', a.body); const again = await w.api('tip', a.body); assert.notEqual(again.status, 502); const both = await Promise.all([w.api('tip', b.body), w.api('tip', b.body)]); assert.ok(both.some((r) => r.status === 200));
     const [c] = [(await w.status(97, a.code)).case]; assert.equal(c.tipCount, 2);

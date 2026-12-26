@@ -58,4 +58,4 @@ No full run has been saved yet.
 | Way | Result |
 | --- | --- |
 | Over the real Nym network | Not run yet. |
-| With a stand-in for Nym, so it checks our site and API but says nothing about Nym | Not run yet. |
+| With a stand-in for Nym, so it checks our site and API but says nothing about Nym | 3 of 3 runs finished, in 16, 10, 11 seconds, on 26 December 2026. The practice company approved after 0, 0, 3 seconds. |

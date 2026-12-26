@@ -1,0 +1,27 @@
+{
+  "ran": "2026-12-26T19:22:39.238Z",
+  "case": 11,
+  "opened": "https://testnet.bscscan.com/tx/0xfad8ccab8a732e5633c7ac5ae1aaf5d450b54696d5afc9f2fa98bed958c5a0f2",
+  "rows": [
+    {
+      "what": "20 tips at the same moment",
+      "result": "All 20 landed in 5.2 seconds, each with its own transaction number.",
+      "link": "https://testnet.bscscan.com/tx/0x8163f774b78b26bea04ccce6b03dedbcff3ac233e72389bc4b708d736162f168"
+    },
+    {
+      "what": "A tip copied under another key",
+      "result": "The contract stored it. The original opened, and the copy did not.",
+      "link": "https://testnet.bscscan.com/tx/0x03750c9e401ac1542a15bd1979885860b8e77fa9b190d0d13dd6eed79ce64eb2"
+    },
+    {
+      "what": "The same tip sent twice at once, as in a double click",
+      "result": "It landed once.",
+      "link": "https://testnet.bscscan.com/tx/0xe0b047e599c02063d35f50e00a6b0d676b6dccbfdf892f61ca3c9c5313e1758a"
+    },
+    {
+      "what": "The connection cut right after sending",
+      "result": "The tip was found by its key alone, and sending it again did not add a second one.",
+      "link": ""
+    }
+  ]
+}

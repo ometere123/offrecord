@@ -35,6 +35,8 @@ export class World {
   base = ''; asked: Asked[] = []; direct: Asked[] = []; plans: Plan[] = []; openings: { name: string; password: string; secure: boolean }[] = []; #servers: Server[] = []; #next?: ChildProcess; #shift = 0; #now = Date.now;
   /** A test can put its own answer in front of the real one. Return undefined to let the request through. "lost" means the line died and no answer came back. */
   meddle: ((a: Asked) => Promise<{ status: number; body: string } | 'lost' | undefined> | { status: number; body: string } | 'lost' | undefined) | undefined;
+  /** True makes a BNB Chain server refuse this call from our API, as public servers do under load. */
+  busy: ((method: string) => boolean) | undefined;
   /** While this is waiting, the page's own code has not arrived yet, as on a slow phone. */
   slow: Promise<unknown> | undefined;
   /** What NEAR's service answers. The tests change it. */
@@ -67,7 +69,7 @@ export class World {
   async tick(chain: number) { const p = this.chains.get(chain)!, b = await p.request({ method: 'eth_getBlockByNumber', params: ['latest', false] }), now = Math.floor(Date.now() / 1000); if (now - Number(b.timestamp) > 5) { await p.request({ method: 'evm_setNextBlockTimestamp', params: [`0x${now.toString(16)}`] }).catch(() => {}); await p.request({ method: 'evm_mine' }).catch(() => {}); } }
   #near(path: string, body: string | undefined, key: boolean) { return path.startsWith('/v0/quote') ? this.near.quote(JSON.parse(body ?? '{}')) : path.startsWith('/v0/status') ? this.near.status(new URLSearchParams(path.split('?')[1]).get('depositAddress') ?? '', key) : { status: 200, json: {} }; }
   /** What our API reaches when it calls out. */
-  async serverCall(url: string, init?: RequestInit): Promise<Response> { const u = new URL(url); if (u.origin === NEAR_ORIGIN) { const a = this.#near(u.pathname + u.search, init?.body as string, !!(init?.headers as Record<string, string>)?.['X-API-Key']); return new Response(JSON.stringify(a.json), { status: a.status }); } return new Response(await this.chainAnswer(u.origin, String(init?.body))); }
+  async serverCall(url: string, init?: RequestInit): Promise<Response> { const u = new URL(url); if (u.origin === NEAR_ORIGIN) { const a = this.#near(u.pathname + u.search, init?.body as string, !!(init?.headers as Record<string, string>)?.['X-API-Key']); return new Response(JSON.stringify(a.json), { status: a.status }); } if (this.busy?.(JSON.parse(String(init?.body)).method)) return new Response('{"error":{"code":-32005,"message":"limit exceeded"}}', { status: 429 }); return new Response(await this.chainAnswer(u.origin, String(init?.body))); }
   /** What a page reaches through the private line. */
   async throughNym(a: Asked): Promise<{ status: number; body: string } | { lost: true }> {
     this.asked.push(a); const mine = await this.meddle?.(a); if (mine === 'lost') return { lost: true }; if (mine) return mine; const u = new URL(a.url);

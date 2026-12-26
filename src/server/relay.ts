@@ -59,16 +59,21 @@ export class Relay {
     const gas = BigInt(await this.chain.rpc<Hex>('eth_estimateGas', [{ from: account.address, to: tx.to, data: tx.data ?? '0x', value: hexOf(tx.value ?? 0n) }]));
     await rehearsed();
     return this.#inOrder(async () => {
-      const [onChain, price, saved] = await Promise.all([this.chain.rpc<Hex>('eth_getTransactionCount', [account.address, 'pending']), this.#price(), this.store.get<{ next: number; at: number }>(key)]);
-      // Servers can lag by a few blocks, so our own count wins while it is fresh. After a quiet minute the chain is right.
-      const nonce = Math.max(Number(onChain), saved && this.#now() - saved.at < 60 ? saved.next : 0);
-      const raw = await account.signTransaction({ type: 'legacy', chainId: this.net.chain, nonce, gasPrice: price, gas: gas + gas / 5n, to: tx.to, data: tx.data ?? '0x', value: tx.value ?? 0n }), hash = keccak256(raw);
-      const answers = await Promise.allSettled(this.net.servers.map(async (server) => { const r = await this.call(server, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_sendRawTransaction', params: [raw] }), signal: AbortSignal.timeout(8000) }); const a = (await r.json()) as { result?: string; error?: { message?: string } }; if (!a.result && !/already known|known transaction/i.test(a.error?.message ?? '')) throw new Error(a.error?.message ?? 'refused'); }));
-      if (answers.every((a) => a.status === 'rejected')) throw new Error('not sent');
-      await this.store.put(key, { next: nonce + 1, at: this.#now() });
-      return hash;
+      // Public servers refuse now and then when many tips arrive at once. A refusal is tried again, after a look whether the transaction got through anyway.
+      for (let i = 0; ; i++) {
+        try {
+          const [onChain, price, saved] = await Promise.all([this.chain.rpc<Hex>('eth_getTransactionCount', [account.address, 'pending']), this.#price(), this.store.get<{ next: number; at: number }>(key)]);
+          // Servers can lag by a few blocks, so our own count wins while it is fresh. After a quiet minute the chain is right.
+          const nonce = Math.max(Number(onChain), saved && this.#now() - saved.at < 60 ? saved.next : 0);
+          const raw = await account.signTransaction({ type: 'legacy', chainId: this.net.chain, nonce, gasPrice: price, gas: gas + gas / 5n, to: tx.to, data: tx.data ?? '0x', value: tx.value ?? 0n }), hash = keccak256(raw);
+          const sent = (await Promise.allSettled(this.net.servers.map((server) => this.#handOver(server, raw)))).some((a) => a.status === 'fulfilled') || !!(await this.chain.firstReal('eth_getTransactionByHash', [hash]));
+          if (sent) { await this.store.put(key, { next: nonce + 1, at: this.#now() }); return hash; }
+        } catch { /* A server had no answer. */ }
+        if (i >= 4) throw new Error('not sent'); await wait(400 * (i + 1));
+      }
     });
   }
+  async #handOver(server: string, raw: Hex) { const r = await this.call(server, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_sendRawTransaction', params: [raw] }), signal: AbortSignal.timeout(8000) }); const a = (await r.json()) as { result?: string; error?: { message?: string } }; if (!a.result && !/already known|known transaction/i.test(a.error?.message ?? '')) throw new Error(a.error?.message ?? 'refused'); }
   async #price() { const p = BigInt(await this.chain.rpc<Hex>('eth_gasPrice', [])); return p > FLOOR ? p : FLOOR; }
   /** Asks both servers, because one can be a few blocks behind. Undefined means that neither has seen it yet. */
   async #receipt(hash: Hex) { const r = await this.chain.firstReal<{ status: Hex; logs: Log[] }>('eth_getTransactionReceipt', [hash]); return r && { ok: r.status === '0x1', logs: r.logs }; }
