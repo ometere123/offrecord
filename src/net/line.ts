@@ -56,7 +56,7 @@ const allowed = (s: Socket) => s.secure && s.port === PORT;
 export const ports = () => [...new Set((standIn?.sockets ?? []).map((s) => `${s.port}${s.secure ? '' : ' without encryption'} (${s.open ? 'opened' : allowed(s) ? 'did not open' : 'refused by this page'})`))].join(', ') || 'none tried';
 function whyNoLine(e: unknown) {
   const sockets = standIn?.sockets ?? [], wrong = sockets.find((s) => !allowed(s));
-  const why = !sockets.length ? "Nym's directory gave no gateway, or could not be reached." : sockets.some((s) => s.open) ? 'The gateway answered, but no Nym exit did.'
+  const why = !sockets.length ? "Nym's directory gave no gateway, or could not be reached." : sockets.some((s) => s.open) ? "Nym's gateway answered, but the line did not finish opening."
     : wrong ? `Nym picked a gateway on port ${wrong.port}${wrong.secure ? '' : ' without encryption'}. This page only allows secure connections on port ${PORT}, so the browser refused it. That is our rule, not your network.`
     : 'This network may be blocking the private line. Try a different network, such as home Wi-Fi or mobile data, or turn on a VPN.';
   return `${why} Nym said: ${tidy(e).replace(/[.\s]+$/, '')}.`;
