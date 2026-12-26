@@ -51,7 +51,7 @@ Both quotes are real, and neither was ever paid. Asked without a key on 26 Decem
 
 ## Tests
 
-110 passed and 0 failed on 26 December 2026, in Chromium and WebKitGTK.
+112 passed and 0 failed on 26 December 2026, in Chromium and WebKitGTK.
 
 **Claim, webkit**
 - pays once on a double click, says "Swapped" only with proof, and finds it all again after a reload
@@ -140,6 +140,8 @@ Both quotes are real, and neither was ever paid. Asked without a key on 26 Decem
 
 **The script for the real runs**
 - sends nothing without the owner’s exact words, and puts up a contract that both servers confirm
+- refuses to put up a contract that differs from the one on the test network by a single byte
+- calls the source verified only when Sourcify itself shows an exact match
 - R1: posts the tip, waits for the owner’s approval, pays the plain wallet, and deletes the code
 - R2: only watches, and saves a payout when NEAR says SUCCESS
 - R3: the owner’s laptop signs offline, our API and only our API refuses to send it, the payout is saved long before the half hour, and the refund is seen
