@@ -5,20 +5,21 @@ import { useTyped } from '../../../ui/typed';
 import { toHex } from '../../../core/bytes';
 import { claimTypedData } from '../../../core/claim';
 import { keysFrom, readCode } from '../../../core/code';
-import { checkQuote } from '../../../core/quote';
+import { checkQuote, refundOf } from '../../../core/quote';
 import { checkZcashAddress } from '../../../core/zaddr';
 import { State } from '../../../abi';
 import type { CodeStatus } from '../../../net/calls';
 import { mayPay, networkOf, NOBODYS, PRACTICE_ZEC, type Hex, type Line } from '../../../settings';
-import { clock, day, usdt, wordFor, type Evidence } from '../../../words';
+import { clock, day, refundWords, usdt, wordFor, type Evidence } from '../../../words';
 import { LinePanel, useLine, type Calls } from '../use-line';
 
 type Keys = ReturnType<typeof keysFrom>;
-type Offer = { payTo: Hex; zec: string; cost: string; route: 'simulated' | 'private' | 'unclear' | 'public'; ordinary: string; address: string; at: number };
-type Payout = Evidence & { transaction: string; payTo: string; zec: string; at: number; trouble: string };
+type Offer = { payTo: Hex; amount: bigint; zec: string; cost: string; route: 'simulated' | 'private' | 'unclear' | 'public'; ordinary: string; address: string; at: number };
+type Payout = Evidence & { came: bigint; more: boolean; transaction: string; payTo: string; zec: string; at: number; trouble: string };
 type Read = { message: string; locked: boolean; opened?: string };
 const pause = (ms: number) => new Promise((yes) => setTimeout(yes, ms));
 const VALID = 20 * 60; // The claim runs out 20 minutes after signing.
+const NOT_BACK = 'Both BNB Chain servers have to show your refund first, and they don’t yet. Nothing was sent. Try again in a minute.';
 const LINE_GONE = 'The private line is closed. Nothing was sent. Open it again.';
 
 export function ClaimForm({ line: which }: { line: Line }) {
@@ -43,6 +44,8 @@ export function ClaimForm({ line: which }: { line: Line }) {
     let why = ''; for (let i = 0; i < 3; i++) { if (i) await pause(3000); const seen = await calls.readCode(on, keys.current!.account.address); if (seen.how === 'agree' || (seen.how === 'one' && i === 2)) { setUnclear(''); setStatus(seen.value); setChecked(Date.now()); return seen.value; } why = 'why' in seen ? seen.why : 'only one server answered'; }
     setUnclear(why); return undefined;
   }
+  /** What NEAR sent back to the code's address. Nothing counts until both servers show the same, and it is really the refund and not a little that a stranger sent. */
+  const cameBack = async (calls: Calls, reward: bigint) => { const seen = await calls.readCode(on, keys.current!.account.address); return seen.how === 'agree' ? refundOf(seen.value.back, reward) : 0n; };
   const check = () => {
     let secret: Uint8Array; try { secret = readCode(code); setCodeBad(''); } catch (e) { setCodeBad((e as Error).message); return; }
     keys.current = keysFrom(secret); setOffer(null); setPayout(null); setRetrying(false); setArrived(false);
@@ -53,13 +56,16 @@ export function ClaimForm({ line: which }: { line: Line }) {
   const typed = checkZcashAddress(zec), address = typed.ok && !mayPay(on, typed.address) ? { ok: false as const, why: NOBODYS } : typed;
   const getQuote = () => once('Asking for a quote, and checking it.', async (calls) => {
     const s = status!, k = keys.current!; if (!address.ok) return; setOffer(null); setAccepted(false);
+    // The first quote is always for the whole reward. After a refund it has to be for exactly what we ourselves see on BNB Chain.
+    const amount = retrying ? await cameBack(calls, s.reward) : s.reward; if (!amount) throw new Error(NOT_BACK);
     const r = await calls.api('quote', 'quote', on, await calls.signed(k.account, 'quote', on, s.tipId, address.address));
     if (r.status === 429) throw new Error('Five quotes an hour is the limit for one tip. Wait a while, then try again.');
+    if (r.json.error === 'not_refunded') throw new Error(NOT_BACK);
     if (r.status !== 200) throw new Error(r.json.error === 'bad_address' ? 'Our server refused this address.' : 'No quote right now. Nothing was sent. Try again in a minute.');
-    if (!on.near) { if (r.json.simulated !== true || !/^0x[0-9a-fA-F]{40}$/.test(r.json.payTo)) throw new Error('This practice quote looks wrong, so we stopped.'); setOffer({ payTo: r.json.payTo, zec: '', cost: '', route: 'simulated', ordinary: '', address: address.address, at: Date.now() }); return; }
+    if (!on.near) { if (r.json.simulated !== true || !/^0x[0-9a-fA-F]{40}$/.test(r.json.payTo)) throw new Error('This practice quote looks wrong, so we stopped.'); setOffer({ payTo: r.json.payTo, amount, zec: '', cost: '', route: 'simulated', ordinary: '', address: address.address, at: Date.now() }); return; }
     // Checks 1 to 3: NEAR signed it, for this amount, this address and this refund, and it is fresh.
-    let ok: ReturnType<typeof checkQuote>; try { ok = checkQuote(r.json.quote, { reward: s.reward, recipient: address.address, refundTo: k.account.address, now: calls.now() }); } catch (e) { throw new Error(`We stopped. ${(e as Error).message} Nothing was signed or sent.`); }
-    const q = r.json.quote.quote, made = { payTo: ok.payTo, zec: ok.zec, cost: (Number(q.amountInUsd) - Number(q.amountOutUsd)).toFixed(2), ordinary: String(r.json.ordinary ?? ''), address: address.address, at: Date.now() };
+    let ok: ReturnType<typeof checkQuote>; try { ok = checkQuote(r.json.quote, { reward: amount, recipient: address.address, refundTo: k.account.address, now: calls.now() }); } catch (e) { throw new Error(`We stopped. ${(e as Error).message} Nothing was signed or sent.`); }
+    const q = r.json.quote.quote, made = { payTo: ok.payTo, amount, zec: ok.zec, cost: (Number(q.amountInUsd) - Number(q.amountOutUsd)).toFixed(2), ordinary: String(r.json.ordinary ?? ''), address: address.address, at: Date.now() };
     if (r.json.route !== 'private') { setOffer({ ...made, route: 'public' }); return; }
     await checkRoute(calls, made);
   });
@@ -84,15 +90,22 @@ export function ClaimForm({ line: which }: { line: Line }) {
       if (r.status !== 200 && (word || ['resting', 'not_our_quote', 'bad_claim'].includes(error ?? ''))) { const seen = await lookUp(calls); if (seen?.state === State.Approved) { setOffer(null); throw new Error(word === 'QuoteExpired' ? 'The relay was too slow and your signature ran out. Nothing was paid. Get a new quote.' : error === 'resting' ? 'Relay is resting. Nothing was sent. Try again later.' : `The claim was refused before it was sent${word ? ` (${word})` : ''}. Nothing was paid. Get a new quote and try again.`); } }
     } catch (e) { if (!(e instanceof calls.Unsure)) throw e; }
     // Whether or not an answer came back, the page looks it up. It never sends a second claim because the first is slow.
-    setPayout({ released: undefined, near: '', zcash: '', back: false, transaction: '', payTo: o.payTo, zec: '', at: Date.now(), trouble: '' }); void follow(calls, s, o.payTo, validUntil);
+    setPayout({ released: undefined, near: '', zcash: '', back: false, came: 0n, more: false, transaction: '', payTo: o.payTo, zec: '', at: Date.now(), trouble: '' }); void follow(calls, s, o.payTo, validUntil);
   });
   async function retry(calls: Calls, s: CodeStatus, o: Offer, k: Keys) {
-    if ((await calls.gasOf(on, k.account.address)) === 0n) {
+    const me = k.account.address, left = async () => { const seen = await calls.readCode(on, me); return seen.how === 'agree' ? seen.value.back : undefined; };
+    const enough = async () => { const back = await left(); if (back === undefined) throw new Error(NOT_BACK); if (back < o.amount) { setOffer(null); throw new Error('Less USDT is at your code’s address than this quote is for, so we stopped. Nothing was sent. Get a new quote.'); } };
+    await enough();
+    if (await calls.needsGas(on, me)) {
       const g = await calls.api('gas', 'gas', on, await calls.signed(k.account, 'gas', on, s.tipId)); if (g.status !== 200 && g.json.error !== 'already_used') throw new Error('Our server did not send the gas money. Your USDT is still safe with your code. Try again.');
-      for (let i = 0; i < 10 && (await calls.gasOf(on, k.account.address)) === 0n; i++) await pause(2000);
+      for (let i = 0; i < 10 && (await calls.needsGas(on, me)); i++) await pause(2000); await enough();
     }
-    const seen = await lookUp(calls); if (!seen?.back) throw new Error('Your USDT is not at your code’s address any more. It may already be on its way. Check your code again.');
-    await calls.sendRefund(on, k.account, o.payTo, seen.back); setRetrying(false); setPayout({ ...payout!, near: 'PENDING_DEPOSIT', back: false, at: Date.now(), trouble: '' }); void follow(calls, s);
+    await calls.sendRefund(on, k.account, o.payTo, o.amount); // Exactly what the quote is for. Anything a stranger added stays behind.
+    try { // For a moment both servers can still show the old balance. Until it has left, "Refunded" would be the old news.
+      let gone = false; for (let i = 0; i < 20 && !gone; i++) { if (i) await pause(2000); const back = await left(); gone = back !== undefined && back < o.amount; }
+      if (!gone) throw new Error('BNB Chain has not shown your USDT leaving yet. It may still be on its way. Wait a minute, then check your code again. It can’t be sent twice.');
+    } catch (e) { if (e instanceof calls.NoLine) throw new Error('The private line closed after your USDT was sent. Open it again and check your code to see how it went.'); throw e; }
+    setRetrying(false); setPayout({ ...payout!, near: 'PENDING_DEPOSIT', back: false, came: 0n, at: Date.now(), trouble: '' }); void follow(calls, s);
   }
 
   // ---------- following it ----------
@@ -103,9 +116,9 @@ export function ClaimForm({ line: which }: { line: Line }) {
       try {
         const r = await calls.api('payout', 'payout', on, await calls.signed(k.account, 'payout', on, s.tipId)); if (r.status !== 200) throw new Error('our server did not answer');
         const seen: { payTo: Hex } | false | undefined = last?.released ? { payTo: last.payTo as Hex } : await calls.released(on, String(r.json.transaction ?? ''), { caseId: s.caseId, tipId: s.tipId, reward: s.reward, payTo: mine });
-        let near = String(r.json.status), back = false;
-        if (near === 'REFUNDED') { const now = await calls.readCode(on, k.account.address); back = 'value' in now && now.value.back >= s.reward; if (!back && r.json.retryStatus) near = String(r.json.retryStatus); }
-        last = { released: seen === undefined ? undefined : !!seen, near, zcash: String(r.json.zcash ?? ''), zec: String(r.json.zec ?? ''), back, transaction: String(r.json.transaction ?? ''), payTo: (seen && seen.payTo) || mine || '', at: Date.now(), trouble: '' };
+        let near = String(r.json.status), came = 0n;
+        if (near === 'REFUNDED') { came = await cameBack(calls, s.reward); if (!came && r.json.retryStatus) near = String(r.json.retryStatus); }
+        last = { released: seen === undefined ? undefined : !!seen, near, zcash: String(r.json.zcash ?? ''), zec: String(r.json.zec ?? ''), back: came > 0n, came, more: r.json.retryStatus === 'REFUNDED', transaction: String(r.json.transaction ?? ''), payTo: (seen && seen.payTo) || mine || '', at: Date.now(), trouble: '' };
       } catch (e) { if (watching.current !== me) return; if (!last) setPayout((p) => p && { ...p, at: Date.now() }); if (e instanceof calls.NoLine) { if (watching.current === me) { setPayout((p) => p && { ...p, trouble: 'the private line closed' }); } return; } last = last ? { ...last, trouble: 'the last check got no answer' } : null; }
       if (watching.current !== me) return; if (last) setPayout(last);
       if (!last?.released && until && calls.now() > until + 60) { // The signature has run out, so the contract would refuse it now. If both servers still show the reward locked, that is proof that it was not paid.
@@ -155,6 +168,7 @@ export function ClaimForm({ line: which }: { line: Line }) {
       {asking && s && (
         <section className="sheet paper last-sheet" aria-labelledby="pay-title">
           <h2 id="pay-title">{retrying ? 'Try again with a new address' : 'Where should it go?'}</h2>
+          {retrying && payout && <p>The new quote is for the {usdt(payout.came)} USDT that came back.</p>}
           <div className="field"><label htmlFor="zec">A brand new private Zcash address (starts with u1).</label><p className="hint" id="zec-hint">Never reuse one. ZODL and NoirWallet can show one. {on.near ? 'Our server and NEAR will see this address. They don’t know whose it is.' : 'In practice nothing is sent to it.'}</p><textarea id="zec" className="address" rows={5} autoComplete="off" autoCapitalize="none" spellCheck={false} value={zec} disabled={!!working} onChange={(e) => { setZec(e.target.value); setOffer(null); setNoir(''); }} aria-describedby="zec-hint zec-says" /><p className={zec && !address.ok ? 'note bad' : 'hint'} id="zec-says" role="status">{noir || (zec ? (address.ok ? 'This is a private address.' : address.why) : '')}</p></div>
           <p className="row"><button type="button" className="quiet" onClick={askNoir} disabled={!!working}>Fill in from NoirWallet</button>{!on.near && <button type="button" className="quiet" onClick={() => { setZec(PRACTICE_ZEC); setOffer(null); setNoir('A practice address that nobody owns.'); }} disabled={!!working}>I don’t have one. Use a practice address</button>}</p>
           {!offer && <p><button type="button" onClick={getQuote} disabled={!address.ok || !open || !!working}>Get a quote</button></p>}
@@ -174,10 +188,10 @@ export function ClaimForm({ line: which }: { line: Line }) {
           <ol className="progress" role="status">
             <li><i className={payout.released ? 'dot yes' : 'dot'} aria-hidden="true" /><strong>{payout.released ? 'Released by the contract' : 'Still checking'}</strong><span className="hint">{payout.released ? <><a href={`${on.explorer}/tx/${payout.transaction}`} target="_blank" rel="noreferrer">See the transaction</a>. The link opens outside the private line.</> : <>We are asking two BNB Chain servers for your payout, and we have no answer that proves it yet. This says nothing about whether it was paid. Last check: {clock(payout.at)}. Nothing is sent twice.</>}</span></li>
             {payout.released && word === 'Simulated' && <li><i className="dot" aria-hidden="true" /><strong>Swap to private ZEC <span className="tag">Simulated</span></strong><span className="hint">NEAR has no test network. With a real reward, NEAR would now swap the USDT and send private ZEC to your address. Once our first real payout is done, its real times will be shown here.</span></li>}
-            {payout.released && word !== 'Simulated' && word !== 'Refunded' && <li><i className={word === 'Swapped' ? 'dot yes' : 'dot'} aria-hidden="true" /><strong>{word}</strong><span className="hint">{word === 'Swapped' ? `NEAR says it sent ${payout.zec} ZEC.` : word === 'Swapping' ? 'NEAR is working on it. This usually takes a few minutes.' : word === 'Unclear' ? `NEAR’s word for it is ${payout.near}. We can’t tell where the money is yet. A refund would come back to your code.` : 'We have no answer from NEAR yet.'} Last check: {clock(payout.at)}{payout.trouble ? `, and ${payout.trouble}` : ''}.</span></li>}
+            {payout.released && word !== 'Simulated' && word !== 'Refunded' && <li><i className={word === 'Swapped' ? 'dot yes' : 'dot'} aria-hidden="true" /><strong>{word}</strong><span className="hint">{word === 'Swapped' ? `NEAR says it sent ${payout.zec} ZEC.` : word === 'Swapping' ? 'NEAR is working on it. This usually takes a few minutes.' : word === 'Unclear' ? `NEAR’s word for it is ${payout.near}. We can’t tell where the money is yet. A refund would come back to your code.` : payout.near === 'REFUNDED' ? 'NEAR says it sent your USDT back. We are waiting until both BNB Chain servers show it at your code’s address.' : 'We have no answer from NEAR yet.'} Last check: {clock(payout.at)}{payout.trouble ? `, and ${payout.trouble}` : ''}.</span></li>}
             {word === 'Swapped' && <li><i className="dot" aria-hidden="true" /><strong>Has it arrived?</strong><span className="hint">Only your wallet can tell. We can’t see it.</span></li>}
           </ol>
-          {word === 'Refunded' && <><p>Your USDT is safe with your code.</p><p><button type="button" onClick={() => { watching.current++; setRetrying(true); setOffer(null); setZec(''); setAgreed(false); }}>Try again</button></p></>}
+          {word === 'Refunded' && <><p>Your USDT is safe with your code. {refundWords(status!.reward, payout.came, payout.more)}</p><p><button type="button" onClick={() => { watching.current++; setRetrying(true); setOffer(null); setZec(''); setAgreed(false); }}>Try again</button></p></>}
           {word === 'Simulated' && read?.locked && <div className="seen"><h3>What Harbour Exchange sees now</h3>{read.opened ? <><p className="hint">Your locked part. Opened when the tipster claimed:</p><blockquote>{read.opened}</blockquote></> : <p className="hint">Your locked part is about to open. The key for it was inside your claim.</p>}</div>}
           {word === 'Swapped' && <p><button type="button" onClick={finish}>I can see it in my wallet</button></p>}
           {word === 'Simulated' && <p><button type="button" onClick={finish}>Finish</button></p>}

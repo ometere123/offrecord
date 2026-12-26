@@ -1,13 +1,14 @@
 // Sends transactions for one chain, one at a time and in order. Everything the API does happens here.
 // It never sees an internet address or a header: worker.ts passes on only the body. It writes no logs.
-// It keeps: the next transaction number, used stamps, daily totals, one retry flag per tip, and the public address and transaction of each payout.
+// It keeps: the next transaction number, used stamps, daily totals, how often a tip got gas for a retry, and the public address and transaction of each payout.
 // For one hour it also keeps when each tip asked for a quote, and the one-time address NEAR gave for it. It never keeps a ZEC address.
 import { encodeEventTopics, encodeFunctionData, keccak256, parseEventLogs, recoverMessageAddress, toHex as hexOf, type Hex, type Log } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
-import { ask, OFFRECORD, read, State, type Status } from '../abi.ts';
+import { ask, OFFRECORD, read, State, TOKEN, type Status } from '../abi.ts';
 import { practiceSeal, requestText, type Action } from '../api.ts';
 import { fromHex } from '../core/bytes.ts';
 import { SIZE } from '../core/envelope.ts';
+import { refundOf } from '../core/quote.ts';
 import { stampOk } from '../core/stamp.ts';
 import { checkZcashAddress } from '../core/zaddr.ts';
 import { COMPARE_ZEC, mayPay, NETWORKS, type Network } from '../settings.ts';
@@ -130,11 +131,19 @@ export class Relay {
     const now = this.#now(), slot = `quotes:${tipId}`, asked = ((await this.store.get<Quoted[]>(slot)) ?? []).filter((q) => now - q.at < 3600); if (asked.length >= QUOTES_AN_HOUR) throw new No('too_many_quotes', 429);
     const remember = (payTo: string) => this.store.put(slot, [...asked, { at: now, payTo: payTo.toLowerCase() }]); await remember(''); await this.#wake(3_600_000);
     if (!this.net.near) { const payTo = hexOf(crypto.getRandomValues(new Uint8Array(20))); await remember(payTo); return { simulated: true, payTo }; } // Testnet. Nobody holds a key to this address.
-    const near = this.#near, a = { reward: c.reward, recipient: zec.address, refundTo: key, company: c.company, now };
+    // The first quote is for the whole reward. After a refund, it is for exactly what is there, as we read it ourselves.
+    const amount = retry ? await this.#refund(key, c.reward) : c.reward; if (!amount) throw new No('not_refunded', 409);
+    const near = this.#near, a = { reward: amount, recipient: zec.address, refundTo: key, company: c.company, now };
     // The second quote is only for the comparison. It would pay an address that nobody owns, so its deposit address is never remembered, and claim() refuses it.
     const [answer, compare] = await Promise.all([quote(near, a), near.privateRoute ? ordinary(near, a, COMPARE_ZEC).catch(() => '') : '']).catch(() => { throw new No('near_unavailable', 502); }), payTo = (answer as { quote: { depositAddress: Hex } }).quote.depositAddress;
     await remember(payTo); if (retry) await this.store.put(`retry:${tipId}`, payTo);
     return { route: near.privateRoute ? 'private' : 'public', quote: answer, ordinary: compare };
+  }
+
+  /** The refund at the code's own address, read from both BNB Chain servers. The lower answer counts, and 0 means that it is not there. */
+  async #refund(key: Hex, reward: bigint): Promise<bigint> {
+    const data = encodeFunctionData({ abi: TOKEN, functionName: 'balanceOf', args: [key] }), [a, b] = await Promise.all(this.net.servers.map(async (s) => BigInt(await this.chain.rpc<Hex>('eth_call', [{ to: this.net.token, data }, 'latest'], [s])))) as [bigint, bigint];
+    return refundOf(a < b ? a : b, reward);
   }
 
   async claim(b: Body) {
@@ -175,11 +184,13 @@ export class Relay {
 
   async gas(b: Body) {
     const { key, status: [tipId, , c] } = await this.#who('gas', b), paid = await this.store.get<Payout>(`payout:${tipId}`);
-    if (c.state !== State.Paid || c.approvedTip !== tipId || !paid || !this.net.near || (await status(this.#near, paid.payTo)).word !== 'REFUNDED') throw new No('not_refunded', 409);
+    if (c.state !== State.Paid || c.approvedTip !== tipId || !paid || !this.net.near || (await status(this.#near, paid.payTo)).word !== 'REFUNDED' || !(await this.#refund(key, c.reward))) throw new No('not_refunded', 409);
     return this.#once(`gas:${tipId}`, async () => {
-      if (await this.store.get(`gas:${tipId}`)) throw new No('already_used', 409);
-      await this.store.put(`gas:${tipId}`, true);
-      try { const transaction = await this.#send('relay', { to: key, value: (await this.#price()) * 65_000n * 3n }); await this.#landed(transaction); return { transaction }; } catch (e) { await this.store.delete(`gas:${tipId}`); throw e; }
+      // Enough for about two transfers. A tip gets it again only when it can't pay for one more, because a swap can be refunded twice, and five times at most.
+      const slot = `gas:${tipId}`, given = (await this.store.get<number>(slot)) ?? 0, price = await this.#price(), has = BigInt(await this.chain.rpc<Hex>('eth_getBalance', [key, 'latest']));
+      if (given >= 5 || has >= (price * 65_000n * 5n) / 4n) throw new No('already_used', 409);
+      await this.store.put(slot, given + 1);
+      try { const transaction = await this.#send('relay', { to: key, value: price * 65_000n * 3n }); await this.#landed(transaction); return { transaction }; } catch (e) { await this.store.put(slot, given); throw e; }
     });
   }
 

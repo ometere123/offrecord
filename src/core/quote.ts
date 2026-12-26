@@ -22,6 +22,9 @@ export function signedText(r: Json): string {
 export function signatureOk(r: Json, key = ONECLICK_KEY): boolean {
   try { return ed25519.verify(unbase58(String(r.signature).replace('ed25519:', ''), 64), utf8ToBytes(base58(sha256(utf8ToBytes(signedText(r))))), unbase58(key, 32)); } catch { return false; }
 }
+/** NEAR keeps a small fee when it refunds, so a little less than the reward comes back. How much of this balance is the refund? Nothing below 95% of the reward counts,
+ *  because the address is public and anyone can send it a little. Never more than the reward, for the same reason. */
+export const refundOf = (balance: bigint, reward: bigint): bigint => (balance * 100n < reward * 95n ? 0n : balance > reward ? reward : balance);
 /** Returns the address to pay, or throws with the first thing that is wrong. */
 export function checkQuote(r: Json, want: { reward: bigint; recipient: string; refundTo: string; now: number; minValue?: number }, key = ONECLICK_KEY): { payTo: `0x${string}`; zec: string; minZec: string } {
   const q = r.quoteRequest ?? {}, a = r.quote ?? {}; const need = (ok: unknown, what: string) => { if (!ok) throw new Error(what); };

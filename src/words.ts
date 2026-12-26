@@ -3,6 +3,8 @@ export const day = (seconds: number) => new Date(seconds * 1000).toLocaleDateStr
 export const clock = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 export const short = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`;
 export const usdt = (amount: bigint | string) => { const n = typeof amount === 'bigint' ? Number(amount) / 1e18 : Number(amount); return n.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+/** What came back after a refund, and what NEAR kept. The numbers are the real ones, read from BNB Chain. */
+export const refundWords = (reward: bigint, back: bigint, more = false) => { const kept = reward - back; return `${usdt(back)} USDT is at your code’s address.${kept > 0n ? ` NEAR kept ${kept < 5n * 10n ** 15n ? 'less than 0.01' : usdt(kept)} USDT for the ${more ? 'refunds' : 'refund'}.` : ''}`; };
 /** The length that counts: bytes, after the same tidying that the envelope does. */
 export const bytes = (text: string) => new TextEncoder().encode(text.normalize('NFC')).length;
 
@@ -12,7 +14,7 @@ export type Evidence = {
   released?: boolean;
   /** NEAR's own status word, or SIMULATED on testnet. */
   near: string; zcash: string;
-  /** Is the refunded USDT really back at the claim key's address on BNB Chain? */
+  /** Do both BNB Chain servers show the refund, at least 95% of the reward, at the claim key's address? */
   back: boolean;
 };
 /** "Still checking" means that there is no real answer yet. It is neither paid nor failed. "Unclear" means that an answer came, but it does not add up. */

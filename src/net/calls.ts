@@ -72,9 +72,11 @@ export async function privateRoute(mine: string, ordinary: string): Promise<'pri
 /** After a refund, the claim key itself sends the USDT to the new quote. It signs here, and a BNB Chain server passes it on.
  *  Sending the same signed bytes to the second server is safe: they carry one number, so they can only count once. */
 export async function sendRefund(on: Network, key: PrivateKeyAccount, payTo: Hex, amount: bigint): Promise<Hex> {
-  const [nonce, price] = await Promise.all([rpc<Hex>('checkCode', on, 'eth_getTransactionCount', [key.address, 'latest']), rpc<Hex>('checkCode', on, 'eth_gasPrice', [])]);
-  const raw = await key.signTransaction({ type: 'legacy', chainId: on.chain, nonce: Number(nonce), gasPrice: (BigInt(price) * 5n) / 4n, gas: 65_000n, to: on.token, data: encodeFunctionData({ abi: TOKEN, functionName: 'transfer', args: [payTo, amount] }) });
+  const [nonce, gasPrice] = await Promise.all([rpc<Hex>('checkCode', on, 'eth_getTransactionCount', [key.address, 'latest']), priceOf(on)]);
+  const raw = await key.signTransaction({ type: 'legacy', chainId: on.chain, nonce: Number(nonce), gasPrice, gas: TRANSFER, to: on.token, data: encodeFunctionData({ abi: TOKEN, functionName: 'transfer', args: [payTo, amount] }) });
   try { await rpc<Hex>('retry', on, 'eth_sendRawTransaction', [raw]); } catch (e) { if (!(e instanceof Unsure) && !/already known|known transaction/i.test(String(e))) throw e; } // The caller watches the balance to see that it left.
   return keccak256(raw);
 }
-export const gasOf = async (on: Network, address: Hex) => BigInt(await rpc<Hex>('checkCode', on, 'eth_getBalance', [address, 'latest']));
+const TRANSFER = 65_000n, priceOf = async (on: Network) => (BigInt(await rpc<Hex>('checkCode', on, 'eth_gasPrice', [])) * 5n) / 4n;
+/** Can this address not yet pay for one transfer? */
+export const needsGas = async (on: Network, address: Hex) => { const [has, price] = await Promise.all([rpc<Hex>('checkCode', on, 'eth_getBalance', [address, 'latest']), priceOf(on)]); return BigInt(has) < price * TRANSFER; };

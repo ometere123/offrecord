@@ -37,6 +37,8 @@ export class World {
   meddle: ((a: Asked) => Promise<{ status: number; body: string } | 'lost' | undefined> | { status: number; body: string } | 'lost' | undefined) | undefined;
   /** True makes a BNB Chain server refuse this call from our API, as public servers do under load. */
   busy: ((method: string) => boolean) | undefined;
+  /** Plays a BNB Chain server that is behind: what it still answers to one question, or undefined for the real answer. Our API and the pages ask the same servers. */
+  behind: ((server: string, q: Rpc) => unknown) | undefined;
   /** While this is waiting, the page's own code has not arrived yet, as on a slow phone. */
   slow: Promise<unknown> | undefined;
   /** What NEAR's service answers. The tests change it. */
@@ -64,7 +66,7 @@ export class World {
     try { return { jsonrpc: '2.0', id: q.id, result: await this.chains.get(chain)!.request({ method: q.method, params: q.params }) }; }
     catch (e) { const x = e as { code?: number; message: string; data?: unknown }; return { jsonrpc: '2.0', id: q.id, error: { code: x.code ?? -32000, message: x.message, data: x.data } }; }
   }
-  async chainAnswer(origin: string, body: string): Promise<string> { const chain = NETWORKS[97].servers.includes(origin) ? 97 : 56, q = JSON.parse(body) as Rpc | Rpc[]; await this.tick(chain); return JSON.stringify(Array.isArray(q) ? await Promise.all(q.map((x) => this.#rpc(chain, x))) : await this.#rpc(chain, q)); }
+  async chainAnswer(origin: string, body: string): Promise<string> { const chain = NETWORKS[97].servers.includes(origin) ? 97 : 56, q = JSON.parse(body) as Rpc | Rpc[]; await this.tick(chain); const one = (x: Rpc) => { const old = this.behind?.(origin, x); return old === undefined ? this.#rpc(chain, x) : { jsonrpc: '2.0', id: x.id, result: old }; }; return JSON.stringify(Array.isArray(q) ? await Promise.all(q.map(one)) : await one(q)); }
   /** A simulated chain stands still when nothing happens. This keeps its clock near ours. */
   async tick(chain: number) { const p = this.chains.get(chain)!, b = await p.request({ method: 'eth_getBlockByNumber', params: ['latest', false] }), now = Math.floor(Date.now() / 1000); if (now - Number(b.timestamp) > 5) { await p.request({ method: 'evm_setNextBlockTimestamp', params: [`0x${now.toString(16)}`] }).catch(() => {}); await p.request({ method: 'evm_mine' }).catch(() => {}); } }
   #near(path: string, body: string | undefined, key: boolean) { return path.startsWith('/v0/quote') ? this.near.quote(JSON.parse(body ?? '{}')) : path.startsWith('/v0/status') ? this.near.status(new URLSearchParams(path.split('?')[1]).get('depositAddress') ?? '', key) : { status: 200, json: {} }; }
