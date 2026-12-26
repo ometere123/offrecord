@@ -23,7 +23,7 @@ const when = (seconds: number) => new Date(seconds * 1000).toLocaleString('en-GB
 const stateWord = (c: Whole) => ({ [State.Open]: Date.now() / 1000 > c.facts.decideBy ? 'Time ran out' : 'Open', [State.Approved]: 'Approved, waiting for the claim', [State.Paid]: 'Released', [State.Returned]: 'Taken back' })[c.facts.state as 1] ?? 'Unknown';
 const canReturn = (c: Whole) => { const now = Date.now() / 1000; return (c.facts.state === State.Open && now > c.facts.decideBy) || (c.facts.state === State.Approved && now > c.facts.claimBy); };
 
-export function Desk() {
+export function Desk({ onSample }: { onSample: () => void }) {
   const wallets = useWallets(), [me, setMe] = useState<Me | null>(null), [bad, setBad] = useState(''), [doing, setDoing] = useState(''), [done, setDone] = useState<{ words: string; hash?: Hex } | null>(null);
   const [hasKey, setHasKey] = useState(false), [cases, setCases] = useState<Whole[] | null>(null), [record, setRecord] = useState<{ who: Hex; cases: Whole[] } | null>(null), [look, setLook] = useState('');
   const secret = useRef<Uint8Array | null>(null), busy = useRef(false);
@@ -66,6 +66,7 @@ export function Desk() {
         <h2 id="wallet-title">Your wallet</h2>
         {!me ? <>
           {wallets.length ? <><p>Choose the wallet that will hold and pay the reward.</p><p className="row">{wallets.map((w) => <button key={w.id} type="button" onClick={() => connect(w)} disabled={!!doing}>Connect {w.name}</button>)}</p></> : <p>No browser wallet found. Open this page in a browser with a BNB Chain wallet, such as MetaMask or Rabby. You can read any company’s public record below without one.</p>}
+          <p className="row"><button type="button" id="see-sample" className={wallets.length ? 'quiet' : undefined} onClick={onSample} disabled={!!doing}>Look around with sample data</button></p>
           {!on.near && <p className="hint">This is the test network. The money is Practice USDT, which is free, and you need a little test BNB for fees.</p>}
         </> : <>
           <dl className="facts-row"><div><dt>Company</dt><dd>{short(me.address)}</dd></div><div><dt>{on.tokenName}</dt><dd>{usdt(me.tokens)}</dd></div><div><dt>{on.near ? 'BNB' : 'Test BNB'} for fees</dt><dd>{(Number(me.gas) / 1e18).toFixed(4)}</dd></div></dl>

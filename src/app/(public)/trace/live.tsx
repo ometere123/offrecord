@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ATTACKS, type Attack } from '../../../attacks';
 import { nearKnows } from '../../../net/direct';
 import { savedDay, trace } from '../../../saved';
@@ -23,13 +23,17 @@ export function AskNear() {
 
 type Said = { word: string; live: boolean } | 'asking';
 export function StealIt() {
-  const [said, setSaid] = useState<Record<string, Said>>({});
-  async function run(a: Attack) { setSaid((s) => ({ ...s, [a.id]: 'asking' })); let got: Said; try { got = { word: await a.run(), live: true }; } catch { got = { word: trace.attacks.answers[a.id as 'copy'], live: false }; } setSaid((s) => ({ ...s, [a.id]: got })); }
-  return (
+  const [said, setSaid] = useState<Record<string, Said>>({}), [all, setAll] = useState(false), asking = useRef(new Map<string, Promise<void>>());
+  /** One press, one question. A second press while the contract is still thinking waits for the same answer. */
+  function run(a: Attack) { const now = asking.current.get(a.id) ?? ask(a).finally(() => asking.current.delete(a.id)); asking.current.set(a.id, now); return now; }
+  async function runAll() { setAll(true); setSaid({}); for (const a of ATTACKS) await run(a); setAll(false); }
+  async function ask(a: Attack) { setSaid((s) => ({ ...s, [a.id]: 'asking' })); let got: Said; try { got = { word: await a.run(), live: true }; } catch { got = { word: trace.attacks.answers[a.id as 'copy'], live: false }; } setSaid((s) => ({ ...s, [a.id]: got })); }
+  return (<>
+    <p className="all-six"><button type="button" onClick={runAll} disabled={all}>{all ? 'Trying all six…' : 'Try all six'}</button></p>
     <ul className="steal">{ATTACKS.map((a) => { const s = said[a.id], done = s && s !== 'asking'; return (
       <li key={a.id} className="paper" data-attack={a.id}>
         <button type="button" className="quiet" onClick={() => run(a)} disabled={s === 'asking'}>{a.button}</button>
         <div role="status" className="answer">{done ? <><p className="said">{s.word}</p><p className="hint">{a.why}</p><p><span className="tag">{s.live ? 'Live' : 'Saved'}</span></p>{!s.live && <Down from={trace.attacks.asked} />}</> : <p className="hint">{s === 'asking' ? 'Asking the contract…' : 'Not tried yet.'}</p>}</div>
       </li>); })}</ul>
-  );
+  </>);
 }

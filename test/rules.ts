@@ -27,6 +27,10 @@ void describe('The doorway', () => {
     for (const flow of Object.keys(FLOWS) as Flow[]) { const ok = FLOWS[flow].hosts as readonly string[]; for (const h of ok) mayReach(flow, `${h}/x`); for (const h of [...all.filter((x) => !ok.includes(x)), 'https://example.com', ok[0]!.replace('https:', 'http:'), `${ok[0]}:8443`, `${ok[0]}.example.com`, ok[0]!.replace('https://', 'https://user@')]) assert.throws(() => mayReach(flow, `${h}/x`), /Doorway/, `${flow} to ${h}`); }
     assert.throws(() => mayReach('toString' as Flow, `${API_ORIGIN}/x`), /Doorway/);
   });
+  void it('the desk’s sample can’t sign, send or save: it loads nothing but React and the invented case', () => {
+    const file = 'src/app/(public)/desk/sample.tsx', c = code(file); assert.deepEqual([...reach([file])], [file, 'src/practice-case.ts']); assert.deepEqual([...c.matchAll(/from '([^.'][^']*)'/g)].map((m) => m[1]), ['react']);
+    assert.doesNotMatch(c + code('src/practice-case.ts'), /import\(|\b(require|window|document|navigator|globalThis|self|ethereum|localStorage|sessionStorage|indexedDB|cookie|cookieStore|caches|location|history|useEffect)\b/);
+  });
   void it('the strict policy never lets a page call its own site, our API or a normal port, and never allows inline code', () => { const p = code('src/proxy.ts'), connect = /connect-src ([^;`'"]*)/.exec(p)![1]!; assert.doesNotMatch(connect, /self|workers\.dev|bnbchain|443/); assert.doesNotMatch(p, /unsafe-inline/); assert.match(p, /wss:\/\/\*:9001/); });
 });
 

@@ -28,4 +28,20 @@ void describe('The company desk', () => {
       assert.equal(await b.run(() => document.documentElement.scrollWidth - innerWidth), 0);
     } finally { await b.close(); }
   });
+  for (const name of names) for (const width of [360, 1280]) void it(`${name}, ${width} pixels: with no wallet, the sample can be followed by keyboard to the opened locked part, and nothing is sent or saved`, async () => {
+    const b = await open(name, { width }), asked: string[] = [];
+    try {
+      await b.outside(async (a) => { asked.push(a.url); return { status: 500, body: '' }; }); await b.go(`${w.base}/desk`); await b.see('No browser wallet found.');
+      const label = 'Sample data. Nothing here is on BNB Chain.', loaded = () => b.run(() => performance.getEntriesByType('resource').length), focused = () => b.run(() => document.activeElement?.textContent), seen = async () => assert.equal(await b.run((t: string) => { const p = [...document.querySelectorAll('.sample-bar p')].find((x) => x.textContent === t)!, r = p.getBoundingClientRect(), top = document.elementFromPoint(r.left + 5, r.top + 5); return r.top >= 0 && r.bottom <= innerHeight && top === p; }, label), true, 'the label is out of sight');
+      const to = async (words: string) => { for (let i = 0; i < 60; i++) { if ((await focused()) === words) return; await b.key('Tab'); } assert.fail(`the keyboard never reached "${words}"`); }, press = async (words: string) => { await to(words); await seen().catch((e) => { if (words !== 'Look around with sample data') throw e; }); await b.key('Enter'); };
+      assert.equal(await b.run(() => getComputedStyle(document.getElementById('see-sample')!).backgroundColor), 'rgb(255, 198, 138)', 'it is the main button'); const before = await loaded();
+      await press('Look around with sample data'); await b.see(label); assert.equal(await focused(), 'Who sold our customer list?'); assert.doesNotMatch(await b.text(), /No browser wallet found|Look it up/); assert.equal(await b.run(() => document.querySelectorAll('[data-sample]').length), 2);
+      await press('Approve this tip'); assert.equal(await focused(), 'Yes, approve it'); await press('Yes, approve it'); await b.see('Approved, and the locked part is still shut.'); assert.doesNotMatch(await b.text(), /desk 14|list storage/);
+      assert.equal(await focused(), 'Show what happens after the claim'); await press('Show what happens after the claim'); await b.see('Opened when the tipster claimed'); assert.match(String(await focused()), /^Opened when the tipster claimed/); await seen(); await b.see('The login belongs to desk 14.'); assert.doesNotMatch(await b.text(), /list storage/); assert.match(await b.text(), /You did not approve this tip/);
+      for (const y of [0, 0.5, 1]) { await b.run((part: number) => { const s = document.querySelector('.sample')!.getBoundingClientRect(); scrollTo({ top: scrollY + s.top - 80 + part * Math.max(0, s.height - innerHeight + 100), behavior: 'instant' }); }, y); await seen(); }
+      assert.equal(await b.run(() => document.documentElement.scrollWidth - innerWidth), 0); assert.equal(await loaded(), before, 'the sample loaded something'); assert.deepEqual(asked, []);
+      assert.deepEqual(await b.run(async () => [localStorage.length, sessionStorage.length, document.cookie, location.search + location.hash]), [0, 0, '', '']);
+      await b.press('Leave sample'); await b.see('No browser wallet found.'); assert.equal(await focused(), 'Look around with sample data'); assert.doesNotMatch(await b.text(), /Sample data\. Nothing/);
+    } finally { await b.close(); }
+  });
 });

@@ -39,6 +39,19 @@ for (const name of names) void describe(`Public pages, ${name}`, () => {
     await b.press('Ask NEAR now'); await b.see('NEAR’s public page finds the ordinary swap, and not the private one.'); w.near.status = () => ({ status: 200, json: { status: 'PENDING_DEPOSIT' } }); await b.press('Ask NEAR now'); await b.see('That is not what we expected.');
     assert.match(await b.text(), /Waiting for the first real payout/);
   });
+  void it('"Try all six" asks one after another and shows each real answer as it comes, and the six buttons still work alone', async () => {
+    let open = 0, most = 0; const meddle = w.meddle; w.meddle = async (a) => { open++; most = Math.max(most, open); await new Promise((r) => setTimeout(r, 60)); open--; return meddle?.(a); }; await w.visit(b, '/trace'); await b.press('Try all six');
+    const order = (await b.wait(() => { const x = window as any; x.__came ??= []; for (const e of document.querySelectorAll('[data-attack]')) if (e.querySelector('.said') && !x.__came.includes(e.getAttribute('data-attack'))) x.__came.push(e.getAttribute('data-attack')); return x.__came.length === 6 && [...document.querySelectorAll('.all-six button')].every((e) => e.textContent === 'Try all six') && x.__came; })) as string[];
+    assert.deepEqual(order, ATTACKS.map((a) => a.id)); assert.ok(most <= 2, `${most} questions at once`); for (const a of ATTACKS) assert.match(String(await b.run((id: string) => document.querySelector(`[data-attack="${id}"] .answer`)!.textContent, a.id)), new RegExp(`^${a.expect}.*Live$`));
+    await b.press(ATTACKS[0]!.button); await b.wait((id: string) => document.querySelector(`[data-attack="${id}"] .said`), ATTACKS[0]!.id);
+  });
+  void it('home asks who you are with three plain links, and calls nothing after it has loaded', async () => {
+    const asked: string[] = []; await b.outside(async (a) => { asked.push(a.url); return { status: 500, body: '' }; }); await b.go(`${w.base}/`); await b.see('Which one are you?');
+    assert.deepEqual(await b.run(() => [...document.querySelectorAll('.who a')].map((a) => [a.querySelector('h3')!.textContent, a.getAttribute('href')])), [['I know something', '/tip'], ['I have a code', '/claim'], ['I run a company', '/desk']]); assert.equal(await b.run(() => document.querySelector('.judging a')!.getAttribute('href')), '/judges'); assert.equal(await b.run(() => document.querySelector('.hero')!.nextElementSibling!.getAttribute('aria-labelledby')), 'who');
+    await new Promise((r) => setTimeout(r, 1500)); const count = () => b.run(() => performance.getEntriesByType('resource').length), before = await count(); // Now move around as a visitor would.
+    for (const part of [0.2, 0.5, 1, 0]) { await b.run((p: number) => scrollTo({ top: p * document.body.scrollHeight, behavior: 'instant' }), part); await new Promise((r) => setTimeout(r, 300)); } await b.run(() => { for (const a of document.querySelectorAll('a')) for (const e of ['pointerenter', 'mouseover', 'touchstart', 'focus']) a.dispatchEvent(new Event(e, { bubbles: true })); }); await new Promise((r) => setTimeout(r, 1500));
+    assert.equal(await count(), before); assert.deepEqual(asked, []); assert.deepEqual(await b.run(() => [localStorage.length, sessionStorage.length, document.cookie]), [0, 0, '']);
+  });
   void it('with NEAR and both chain servers down, Trace shows the saved answers and says from when', async () => {
     w.meddle = () => ({ status: 500, body: '' }); await w.visit(b, '/trace'); await b.press('Ask NEAR now'); await b.see('Live check unavailable, showing the saved answer from'); await b.see('Not found');
     const a = ATTACKS[0]!; await b.press(a.button); const said = String(await b.wait((id: string) => document.querySelector(`[data-attack="${id}"] .said`)?.parentElement!.textContent, a.id)); assert.match(said, /^BadSignature.*Saved.*Live check unavailable/);

@@ -23,6 +23,12 @@ const STEPS = [
   ['You claim with your code.', 'From any device. The contract pays, and private ZEC goes to a new address.'],
 ] as const;
 
+const WHO = [
+  ['/tip', 'I know something', 'Send a sealed tip. No name, no account.'],
+  ['/claim', 'I have a code', 'See if you were approved, and get paid.'],
+  ['/desk', 'I run a company', 'Lock a reward and read what comes in.'],
+] as const;
+
 export default function Home() {
   return (
     <Frame here="/">
@@ -39,6 +45,12 @@ export default function Home() {
         </div></div>
         <Start />
       </section>
+
+      <section className="part lined" aria-labelledby="who"><div className="wrap">
+        <h2 id="who">Which one are you?</h2>
+        <ul className="who">{WHO.map(([to, title, text]) => <li key={to}><a href={to}><h3>{title}</h3><p>{text}</p><i aria-hidden="true" /></a></li>)}</ul>
+        <p className="more judging">Judging this? <a href="/judges">Start here</a></p>
+      </div></section>
 
       <section className="part" aria-labelledby="problem"><div className="wrap split">
         <h2 id="problem">The reward is public. So is whoever collects it.</h2>

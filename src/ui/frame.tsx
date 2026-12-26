@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 import { sourceAt, LIVE } from '../settings';
 
-const LINKS = [['/tip', 'Send a tip'], ['/claim', 'Claim'], ['/desk', 'For companies'], ['/trace', 'Trace'], ['/proof', 'Proof']] as const;
+const LINKS = [['/tip', 'Send a tip'], ['/claim', 'Claim'], ['/desk', 'For companies'], ['/trace', 'Trace'], ['/proof', 'Proof'], ['/judges', 'For judges']] as const;
 const TRY = '/tip?line=practice';
 
 export function Frame({ here, children }: { here?: string; children: ReactNode }) {
