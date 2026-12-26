@@ -51,7 +51,7 @@ Both quotes are real, and neither was ever paid. Asked without a key on 26 Decem
 
 ## Tests
 
-96 passed and 0 failed on 26 December 2026, in Chromium and WebKitGTK.
+110 passed and 0 failed on 26 December 2026, in Chromium and WebKitGTK.
 
 **Claim, webkit**
 - pays once on a double click, says "Swapped" only with proof, and finds it all again after a reload
@@ -64,6 +64,7 @@ Both quotes are real, and neither was ever paid. Asked without a key on 26 Decem
 - stops when our server asks NEAR for another amount than the page sees, or when less is there than the quote needs
 - one BNB Chain server behind: it waits for both, before the quote, before sending and after sending
 - two refunds in a row: the second is swapped again too, and the page adds up what NEAR kept
+- a claim sent outside our API, and /claim first opened three hours later: it finds the payout, shows the refund and swaps it again
 - never lets real money go to the two addresses that nobody owns
 - says "Unclear" when a server is old, on the wrong network, or gives another answer
 
@@ -78,6 +79,7 @@ Both quotes are real, and neither was ever paid. Asked without a key on 26 Decem
 - stops when our server asks NEAR for another amount than the page sees, or when less is there than the quote needs
 - one BNB Chain server behind: it waits for both, before the quote, before sending and after sending
 - two refunds in a row: the second is swapped again too, and the page adds up what NEAR kept
+- a claim sent outside our API, and /claim first opened three hours later: it finds the payout, shows the refund and swaps it again
 - never lets real money go to the two addresses that nobody owns
 - says "Unclear" when a server is old, on the wrong network, or gives another answer
 
@@ -136,6 +138,14 @@ Both quotes are real, and neither was ever paid. Asked without a key on 26 Decem
 - chromium: practice line from start to finish, then a claim from a clean browser with the code alone
 - webkit: practice line from start to finish, then a claim from a clean browser with the code alone
 
+**The script for the real runs**
+- sends nothing without the owner’s exact words, and puts up a contract that both servers confirm
+- R1: posts the tip, waits for the owner’s approval, pays the plain wallet, and deletes the code
+- R2: only watches, and saves a payout when NEAR says SUCCESS
+- R3: the owner’s laptop signs offline, our API and only our API refuses to send it, the payout is saved long before the half hour, and the refund is seen
+- R3: if NEAR never says REFUNDED, it stops after three hours, changes nothing and sends nothing more
+- R3: refuses another person’s signature, another address, an old quote and an API that is not watching
+
 **The API**
 - 20 tips at once all land, with no transaction number or stamp used twice
 - all 20 still land when the BNB Chain servers both refuse some of them
@@ -145,6 +155,14 @@ Both quotes are real, and neither was ever paid. Asked without a key on 26 Decem
 - before a claim, a payout is "checking", never paid or failed
 - stops at the daily limit and says so, and the practice line has its own
 - keeps no tip, code, signature or Zcash address
+
+**A payout that our API did not send**
+- is found by someone who first asks three hours later, although no server can search that far back any more
+- is found even if the only server that searches events was refusing them for the first 50 minutes
+- stays "checking" if no server would search at all, and later payouts are found again
+- replaces our own transaction when someone’s copy of the claim was first
+- believes a search only when the receipt shows the contract’s own event
+- still refuses to send a claim itself that pays an address our API did not get from NEAR for this tip
 
 **The doorway**
 - no other file that a tipster’s page can load calls the network
