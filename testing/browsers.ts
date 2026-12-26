@@ -5,7 +5,9 @@ export interface Browser {
   /** By what the person sees: the button's words, or the field's label. */
   press(words: string): Promise<void>; fill(label: string, text: string): Promise<void>; tick(label: string): Promise<void>;
   /** Waits until these words can be read on the page. */
-  see(words: string, ms?: number): Promise<void>; text(): Promise<string>; key(name: string): Promise<void>; close(): Promise<void>;
+  see(words: string, ms?: number): Promise<void>; text(): Promise<string>; shot(file: string): Promise<unknown>; key(name: string): Promise<void>; close(): Promise<void>;
+  /** Answers everything the page itself sends to another site, once its policy has let it out. */
+  outside(answer: (a: { url: string; init: { method?: string; body?: string } }) => Promise<{ status: number; body: string }>): Promise<unknown>;
 }
 export type Shape = { width?: number; still?: boolean; noScript?: boolean };
 const kinds = { chromium, webkit };
@@ -16,11 +18,12 @@ const other = process.env.BROWSER_DRIVER ? ((await import(process.env.BROWSER_DR
 /** A clean browser with nothing in it. */
 export async function open(name: string, s: Shape = {}): Promise<Browser> {
   const theirs = await other?.open(name, s); if (theirs) return theirs;
-  const b = await kinds[name as keyof typeof kinds].launch(), page = await (await b.newContext({ viewport: { width: s.width ?? 1280, height: 900 }, reducedMotion: s.still ? 'reduce' : 'no-preference', javaScriptEnabled: !s.noScript })).newPage(); page.setDefaultTimeout(20_000);
+  const b = await kinds[name as keyof typeof kinds].launch(), ctx = await b.newContext({ viewport: { width: s.width ?? 1280, height: 900 }, reducedMotion: s.still ? 'reduce' : 'no-preference', javaScriptEnabled: !s.noScript }), page = await ctx.newPage(); page.setDefaultTimeout(20_000);
   const mine: Browser = {
-    name, go: (url) => page.goto(url, { waitUntil: 'load' }), run: (f, ...args) => page.evaluate(`(${f})(...${JSON.stringify(args)})`),
+    name, go: (url) => page.goto(url, { waitUntil: 'load' }), run: (f, ...args) => page.evaluate(`((__name) => (${f})(...${JSON.stringify(args)}))((f) => f)`),
     press: (words) => page.getByRole('button', { name: words, exact: true }).click(), fill: (label, text) => page.getByLabel(label).fill(text), tick: (label) => page.getByLabel(label).check(),
-    see: async (words, ms = 20_000) => { await page.getByText(words).filter({ visible: true }).first().waitFor({ timeout: ms }); }, text: () => page.locator('body').innerText(), key: (k) => page.keyboard.press(k), close: () => { mine.playing = undefined; return b.close(); },
+    outside: (answer) => ctx.route((u) => u.hostname !== '127.0.0.1', async (r) => { const q = r.request(), a = await answer({ url: q.url(), init: { method: q.method(), body: q.postData() ?? undefined } }); await r.fulfill({ status: a.status, body: a.body, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }); }),
+    see: async (words, ms = 20_000) => { await page.getByText(words).filter({ visible: true }).first().waitFor({ timeout: ms }); }, text: () => page.locator('body').innerText(), shot: (path) => page.screenshot({ path, fullPage: true }), key: (k) => page.keyboard.press(k), close: () => { mine.playing = undefined; return b.close(); },
   };
   return mine;
 }

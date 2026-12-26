@@ -60,6 +60,7 @@ button:disabled { cursor: not-allowed; background: #55565c; border-color: #55565
 /* page heads, forms and messages */
 .head { padding: clamp(44px, 6vw, 84px) 0 clamp(26px, 3vw, 40px); } .head .lead { margin-top: 18px; }
 .sheet { padding: clamp(22px, 4vw, 44px); margin-bottom: 20px; } .sheet > * + * { margin-top: 16px; } .sheet h2 { font-size: clamp(25px, 2.6vw, 32px); } .last-sheet { margin-bottom: clamp(56px, 8vw, 104px); }
+.sheet > p:empty { margin: 0; }
 .night-sheet { border: 1px solid var(--night-line); background: var(--night-2); }
 label, legend { font-weight: 600; } .hint { font-size: 15px; color: var(--ink-soft); } .night-sheet .hint { color: var(--soft); } .field > * + * { margin-top: 8px; } .field .count { font: 500 14px/1.4 var(--mono); color: var(--ink-soft); }
 input[type=text], input[type=number], input[type=date], textarea, select { display: block; width: 100%; min-height: 50px; padding: 12px 14px; font: 400 17px/1.5 var(--sans); color: var(--ink); background: #fff; -webkit-text-fill-color: var(--ink); caret-color: var(--ink); border: 1px solid #6b675d; border-radius: 0; -webkit-appearance: none; appearance: none; }

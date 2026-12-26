@@ -1,9 +1,8 @@
 // Direct connections, for the two public pages that need them: the company desk, and the live checks on Trace. Never for a tipster:
 // /tip and /claim can't import this file (a test checks), and their policy would refuse it anyway. See DIRECT in flows.ts for the reasons.
-import { decodeFunctionResult, encodeFunctionData, parseAbi, type Hex } from 'viem';
-import { ask, OFFRECORD, read, refusal, TOKEN, type CaseFacts, type TipFacts } from '../abi';
-import { hexToString } from 'viem';
-import { NEAR_ORIGIN, type Network } from '../settings';
+import { decodeFunctionResult, encodeFunctionData, hexToString, parseAbi, type Hex } from 'viem';
+import { ask, read, refusal, TOKEN, type CaseFacts, type TipFacts } from '../abi.ts';
+import { NEAR_ORIGIN, type Network } from '../settings.ts';
 
 type Reply<T> = { result?: T; error?: { code?: number; message?: string; data?: unknown } };
 export class NoAnswer extends Error {}
@@ -44,11 +43,11 @@ export const tokensOf = (on: Network, who: Hex) => amount(on, 'balanceOf', [who]
 export const allowanceOf = (on: Network, who: Hex) => amount(on, 'allowance', [who, on.contract]);
 export const gasMoneyOf = async (on: Network, who: Hex) => BigInt(await rpc<Hex>(on, 'eth_getBalance', [who, 'latest']));
 export async function landed(on: Network, hash: Hex): Promise<boolean | undefined> { for (let i = 0; i < 40; i++) { const r = await rpc<{ status: Hex } | null>(on, 'eth_getTransactionReceipt', [hash]).catch(() => null); if (r) return r.status === '0x1'; await new Promise((y) => setTimeout(y, 1500)); } return undefined; }
-export const chainAnswers = async (on: Network) => { const n = await rpc<Hex>(on, 'eth_blockNumber', []); return Number(n); };
+/** The exact data of an old transaction, so that it can be tried again. */
+export const transactionInput = async (on: Network, hash: Hex): Promise<Hex> => { const t = await rpc<{ input: Hex } | null>(on, 'eth_getTransactionByHash', [hash]); if (!t) throw new NoAnswer('that transaction was not found'); return t.input; };
 
 /** NEAR's public status page, without a key. "missing" is NEAR's own "not found". */
 export async function nearKnows(depositAddress: string): Promise<{ found: 'found' | 'missing'; word: string }> {
   const r = await fetch(`${NEAR_ORIGIN}/v0/status?depositAddress=${depositAddress}`, { signal: AbortSignal.timeout(15_000), credentials: 'omit', referrerPolicy: 'no-referrer' }), j = (await r.json()) as { status?: string; message?: string };
   if (r.status === 200 && typeof j.status === 'string') return { found: 'found', word: j.status }; if (r.status === 404 && /not found/i.test(j.message ?? '')) return { found: 'missing', word: 'Not found' }; throw new NoAnswer(`NEAR answered ${r.status}`);
 }
-export { OFFRECORD };

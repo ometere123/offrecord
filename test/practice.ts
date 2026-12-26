@@ -7,7 +7,7 @@ const nothingLeft = (b: Browser) => b.run(async () => ({ databases: (await index
 const EMPTY = { databases: [], local: [], session: [], cookies: '' };
 const codeOn = (b: Browser) => b.run(() => document.querySelector('[data-code]')!.textContent) as Promise<string>;
 
-void describe('The site', () => {
+void describe('The practice line', () => {
   let w: World; before(async () => { w = await World.start(); await w.site(); }); after(() => w.stop());
   for (const name of names) void it(`${name}: practice line from start to finish, then a claim from a clean browser with the code alone`, async () => {
     let b = await open(name, { width: 360 }); let code = '';

@@ -32,7 +32,7 @@ export const shelf = (): Store & { all: Map<string, unknown>; ring?: () => void 
 
 export class World {
   chains = new Map<number, { request(q: { method: string; params?: unknown[] }): Promise<any> }>(); relays = new Map<number, Relay>(); shelves = new Map<number, ReturnType<typeof shelf>>();
-  base = ''; asked: Asked[] = []; plans: Plan[] = []; openings: { name: string; password: string; secure: boolean }[] = []; #servers: Server[] = []; #next?: ChildProcess; #shift = 0; #now = Date.now;
+  base = ''; asked: Asked[] = []; direct: Asked[] = []; plans: Plan[] = []; openings: { name: string; password: string; secure: boolean }[] = []; #servers: Server[] = []; #next?: ChildProcess; #shift = 0; #now = Date.now;
   /** A test can put its own answer in front of the real one. Return undefined to let the request through. "lost" means the line died and no answer came back. */
   meddle: ((a: Asked) => Promise<{ status: number; body: string } | 'lost' | undefined> | { status: number; body: string } | 'lost' | undefined) | undefined;
   /** What NEAR's service answers. The tests change it. */
@@ -75,19 +75,26 @@ export class World {
     if ([...NETWORKS[97].servers, ...NETWORKS[56].servers].includes(u.origin)) return { status: 200, body: await this.chainAnswer(u.origin, a.init.body!) };
     throw new Error(`The page asked for ${u.origin}, which nobody plays.`);
   }
+  /** What a public page reaches with its own connection. */
+  async directly(a: Asked): Promise<{ status: number; body: string }> { this.direct.push(a); if (a.init.method === 'OPTIONS') return { status: 204, body: '' }; const mine = await this.meddle?.(a); if (mine && mine !== 'lost') return mine; const u = new URL(a.url); if (u.origin === NEAR_ORIGIN) { const r = this.#near(u.pathname + u.search, undefined, false); return { status: r.status, body: JSON.stringify(r.json) }; } return { status: 200, body: await this.chainAnswer(u.origin, a.init.body!) }; }
+  /** The company's browser wallet. */
+  async wallet(chain: 56 | 97, q: { method: string; params?: any[] }): Promise<unknown> {
+    if (q.method === 'eth_requestAccounts') return [this.company.address]; if (q.method === 'eth_chainId') return `0x${chain.toString(16)}`; if (q.method === 'personal_sign') return this.company.signMessage({ message: { raw: q.params![0] } });
+    if (q.method === 'eth_sendTransaction') return (await this.send(chain, this.company, q.params![0].to, q.params![0].data)).transactionHash; throw new Error(`The wallet was asked for ${q.method}.`);
+  }
   api(path: string, body: any): Promise<Answer> { return this.relays.get(body.chain ?? 97)!.run(path, body); }
 
   // ---------- a company, without its page ----------
   company = privateKeyToAccount(generatePrivateKey());
-  async send(chain: 56 | 97, from: PrivateKeyAccount, to: Hex, data: Hex): Promise<Log[]> {
+  async send(chain: 56 | 97, from: PrivateKeyAccount, to: Hex, data: Hex): Promise<{ transactionHash: Hex; logs: Log[] }> {
     const p = this.chains.get(chain)!; await this.tick(chain); await p.request({ method: 'hardhat_setBalance', params: [from.address, '0x56BC75E2D63100000'] });
     const nonce = Number(await p.request({ method: 'eth_getTransactionCount', params: [from.address, 'latest'] })), hash = await p.request({ method: 'eth_sendRawTransaction', params: [await from.signTransaction({ type: 'legacy', chainId: chain, nonce, gasPrice: 5_000_000_000n, gas: 5_000_000n, to, data })] });
-    const r = await p.request({ method: 'eth_getTransactionReceipt', params: [hash] }); if (r.status !== '0x1') throw new Error('that transaction failed'); return r.logs;
+    const r = await p.request({ method: 'eth_getTransactionReceipt', params: [hash] }); if (r.status !== '0x1') throw new Error('that transaction failed'); return r;
   }
   async inbox(chain: 56 | 97) { return inboxSecretFrom(fromHex(await this.company.signMessage({ message: inboxMessage(chain, NETWORKS[chain].contract) }))); }
   async openCase(chain: 56 | 97, brief = 'Who sold our customer list?\nTell us how it left.', reward = parseEther('5')): Promise<number> {
     const on = NETWORKS[chain], now = Math.floor(Date.now() / 1000); await this.send(chain, this.company, on.token, encodeFunctionData({ abi: TOKEN, functionName: 'mint', args: [this.company.address, reward] })); await this.send(chain, this.company, on.token, encodeFunctionData({ abi: TOKEN, functionName: 'approve', args: [on.contract, reward] }));
-    const logs = await this.send(chain, this.company, on.contract, encodeFunctionData({ abi: OFFRECORD, functionName: 'openCase', args: [reward, now + 7 * DAY, now + 14 * DAY, toHex(x25519.getPublicKey(await this.inbox(chain))), stringToHex(brief)] })); return Number(parseEventLogs({ abi: OFFRECORD, eventName: 'CaseOpened', logs })[0].args.caseId);
+    const { logs } = await this.send(chain, this.company, on.contract, encodeFunctionData({ abi: OFFRECORD, functionName: 'openCase', args: [reward, now + 7 * DAY, now + 14 * DAY, toHex(x25519.getPublicKey(await this.inbox(chain))), stringToHex(brief)] })); return Number(parseEventLogs({ abi: OFFRECORD, eventName: 'CaseOpened', logs })[0].args.caseId);
   }
   approve(chain: 56 | 97, tipId: number) { return this.send(chain, this.company, NETWORKS[chain].contract, encodeFunctionData({ abi: OFFRECORD, functionName: 'approve', args: [tipId] })); }
   /** A sealed tip, ready for POST /v1/tip. */
@@ -114,11 +121,13 @@ export class World {
     this.base = `http://127.0.0.1:${front}`; for (let i = 0; i < 100; i++) { if ((await fetch(this.base).catch(() => undefined))?.ok) return this.base; await pause(200); } throw new Error('the site did not start');
   }
   /** Opens a page and plays Nym for it. */
-  async visit(b: Browser, path: string) {
-    await b.go(this.base + path);
+  async visit(b: Browser, path: string, wallet?: 56 | 97) {
+    await b.outside((a) => this.directly(a)); await b.go(this.base + path);
     await b.run((shift: number) => { const w = window as any, c = new BroadcastChannel('offrecord-test'); w.__asks = []; c.onmessage = (e: MessageEvent) => { if (e.data.id) w.__asks.push(e.data); }; w.__tell = (a: unknown) => c.postMessage(a); if (shift) { const now = Date.now; Date.now = () => now() + shift; } return true; }, Math.round(this.#shift));
+    if (wallet) await b.run(() => { const w = window as any, back = new Map(); new BroadcastChannel('offrecord-test').onmessage = (e) => { const f = back.get(e.data.answer); if (f) e.data.error ? f[1](new Error(e.data.error)) : f[0](e.data.value); };
+      w.dispatchEvent(new CustomEvent('eip6963:announceProvider', { detail: { info: { uuid: 'test', name: 'Test Wallet' }, provider: { request: (q: unknown) => new Promise((yes, no) => { const id = crypto.randomUUID(); back.set(id, [yes, no]); w.__asks.push({ id, wallet: q }); }) } } })); return true; });
     const mine = Symbol(); b.playing = mine; void (async () => { while (b.playing === mine) { let asks: any[] = []; try { asks = (await b.run(() => (window as any).__asks?.splice(0) ?? [])) as any[]; } catch { if (b.playing !== mine) return; }
-      for (const a of asks) { if (a.opening) { this.openings.push(a.opening); await b.run((x: unknown) => (window as any).__tell(x), { answer: a.id, plan: this.plans.shift() ?? {} }); } else void this.throughNym({ url: a.url, init: a.init }).catch((e) => ({ status: 599, body: String(e) })).then((r) => b.run((x: unknown) => (window as any).__tell?.(x), { answer: a.id, ...r })).catch(() => {}); } await pause(25); } })();
+      for (const a of asks) { if (a.opening) { this.openings.push(a.opening); await b.run((x: unknown) => (window as any).__tell(x), { answer: a.id, plan: this.plans.shift() ?? {} }); } else if (a.wallet) void this.wallet(wallet!, a.wallet).then((value) => ({ value }), (e) => ({ error: String(e.message) })).then((r) => b.run((x: unknown) => (window as any).__tell(x), { answer: a.id, ...r })); else void this.throughNym({ url: a.url, init: a.init }).catch((e) => ({ status: 599, body: String(e) })).then((r) => b.run((x: unknown) => (window as any).__tell?.(x), { answer: a.id, ...r })).catch(() => {}); } await pause(25); } })();
   }
   async stop() { Date.now = this.#now; this.#next?.kill(); for (const s of this.#servers) { s.closeAllConnections(); s.close(); } }
 }
