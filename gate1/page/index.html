@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Offrecord: Gate 1 test</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<main>
+<h1>Gate 1 test page</h1>
+<p>This is a test, not the product. It holds no key, asks for no signature and cannot move money.</p>
+
+<h2>Private line</h2>
+<p>Downloads about 5 MB, then opens a line through Nym. Allow up to 90 seconds.</p>
+<button id="open">Open a private line</button>
+<ol id="line" aria-live="polite"></ol>
+
+<h2>Your Zcash addresses</h2>
+<p>Checked inside this page. They are never sent anywhere, and the results leave them out.</p>
+<button id="noir">Ask NoirWallet for my address</button>
+<label for="paste">Or paste a u1 address, for example from ZODL</label>
+<textarea id="paste" rows="4" spellcheck="false" autocomplete="off"></textarea>
+<button id="check">Check this address</button>
+<ol id="wallet" aria-live="polite"></ol>
+
+<h2>Results to send back</h2>
+<textarea id="out" rows="16" readonly aria-label="Results"></textarea>
+<button id="copy">Copy results</button>
+</main>
+<script type="module" src="./main.ts"></script>
+</body>
+</html>

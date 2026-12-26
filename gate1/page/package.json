@@ -1,0 +1,14 @@
+{
+  "name": "offrecord-gate1",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "build": "vite build",
+    "start": "vite build && wrangler dev",
+    "deploy": "vite build && wrangler deploy"
+  },
+  "dependencies": { "@noble/hashes": "2.5.1", "@nymproject/mix-fetch": "3.1.2" },
+  "devDependencies": { "typescript": "7.1.2", "vite": "8.4.6", "wrangler": "4.177.0" }
+}
