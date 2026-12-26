@@ -1,17 +1,21 @@
-// Keeps one Nym line open, and replaces it with a fresh one when it goes quiet, without reloading the page.
+// The only doorway. Every request from /tip and /claim goes through net(), over Nym, or it does not happen. No other file in the browser may call the network
+// for a tipster. A test fails if one does. There is no direct connection to fall back to.
+// It keeps one Nym line open, and replaces it with a fresh one when it goes quiet, without reloading the page.
 // Browser only. Import it after the visitor presses the button, never from code that runs on our host.
+import { API_ORIGIN, ECHO_ORIGIN } from '../settings';
+import { mayReach, type Flow } from './flows';
 import { wipe } from './storage';
 type Mix = typeof import('@nymproject/mix-fetch');
 export const PORT = '9001'; // The only port the page's policy lets Nym use. Keep it equal to connect-src in src/proxy.ts.
 const DIRECTORY = 'https://validator.nymtech.net'; // Nym's own list of servers, the one address its code may call directly.
-/** Answers through the line when the line really works. Our Gate 1 Worker for now, and the API's own health address later. */
-export const PROOF = 'https://offrecord-gate1.delealufejoel.workers.dev/v1/health';
+/** Our API answers here when the line really works. */
+export const PROOF = `${API_ORIGIN}/v1/health`;
 export const ATTEMPTS = 3;
 const CONNECT_MS = 90_000, PROVE_MS = 30_000, ASK_AGAIN_MS = 10_000;
 
 const sleep = (ms: number) => new Promise<void>((yes) => setTimeout(yes, ms));
 const after = (ms: number, why: string) => new Promise<never>((_, no) => setTimeout(() => no(new Error(why)), ms));
-export const secs = (from: number) => `${((performance.now() - from) / 1000).toFixed(1)} seconds`;
+const secs = (from: number) => `${((performance.now() - from) / 1000).toFixed(1)} seconds`;
 /** Error text is shown, so take out anything that could be an address first. */
 export const tidy = (e: unknown) => String((e as Error)?.message ?? e).replace(/0x[0-9a-fA-F]{6,}/g, '0x...').replace(/\b[ut]u?1[a-zA-Z0-9]{20,}/g, '(address)').replace(/\b\d+\.\d+\.\d+\.\d+\b/g, 'x.x.x.x').slice(0, 300);
 
@@ -50,10 +54,9 @@ let standIn: StandIn | undefined, mix: Mix | undefined;
 window.Worker = StandIn as unknown as typeof Worker;
 
 const random = (bytes: number) => [...crypto.getRandomValues(new Uint8Array(bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
-export const load = async (): Promise<Mix> => (mix ??= await import('@nymproject/mix-fetch'));
+const load = async (): Promise<Mix> => (mix ??= await import('@nymproject/mix-fetch'));
 
 const allowed = (s: Socket) => s.secure && s.port === PORT;
-export const ports = () => [...new Set((standIn?.sockets ?? []).map((s) => `${s.port}${s.secure ? '' : ' without encryption'} (${s.open ? 'opened' : allowed(s) ? 'did not open' : 'refused by this page'})`))].join(', ') || 'none tried';
 function whyNoLine(e: unknown) {
   const sockets = standIn?.sockets ?? [], wrong = sockets.find((s) => !allowed(s));
   const why = !sockets.length ? "Nym's directory gave no gateway, or could not be reached." : sockets.some((s) => s.open) ? "Nym's gateway answered, but the line did not finish opening."
@@ -67,7 +70,10 @@ export const attempts: Attempt[] = [];
 let changed = () => {};
 export const onChange = (f: () => void) => { changed = f; };
 class LineLost extends Error {}
+/** There is no line, so nothing was sent. */
 export class NoLine extends Error {}
+/** Something that changes the world was sent, and no answer came back. Look before sending it again. */
+export class Unsure extends Error {}
 
 /** Empty while the line is up. Otherwise, why Nym says it is down. */
 async function down(): Promise<string> {
@@ -76,16 +82,16 @@ async function down(): Promise<string> {
   return s?.state === 'shutdown' || s?.state === 'shutting_down' ? 'Nym shut the line down' : '';
 }
 const untilLost = (stop: AbortSignal) => new Promise<never>((_, no) => { const t = setInterval(async () => { const why = await down(); if (why && !stop.aborted) no(new LineLost(why)); }, 1000); stop.addEventListener('abort', () => clearInterval(t)); });
-const get = async (url: string, init: RequestInit) => { const r = await mix!.mixFetch(url, init); return { status: r.status, body: await r.text() }; };
+const get = async (flow: Flow, url: string, init: RequestInit) => { mayReach(flow, url); const r = await mix!.mixFetch(url, init); return { status: r.status, body: await r.text() }; };
 
-/** The line counts as open only after our own endpoint answers through it. A first request can time out on a good line, so this asks again every 10 seconds without waiting. */
+/** The line counts as open only after our own API answers through it. A first request can time out on a good line, so this asks again every 10 seconds without waiting. */
 async function prove() {
   const stop = new AbortController();
-  const answered = new Promise<void>((yes) => { const ask = () => get(PROOF, { signal: stop.signal }).then((r) => { if (r.status === 200 && r.body.includes('"offrecord-gate1"')) yes(); }, () => {}); void ask(); const t = setInterval(ask, ASK_AGAIN_MS); stop.signal.addEventListener('abort', () => clearInterval(t)); });
-  try { await Promise.race([answered, untilLost(stop.signal), after(PROVE_MS, `our test endpoint did not answer within ${PROVE_MS / 1000} seconds`)]); } finally { stop.abort(); }
+  const answered = new Promise<void>((yes) => { const ask = () => get('health', PROOF, { signal: stop.signal }).then((r) => { if (r.status === 200 && r.body.includes('"offrecord-api"')) yes(); }, () => {}); void ask(); const t = setInterval(ask, ASK_AGAIN_MS); stop.signal.addEventListener('abort', () => clearInterval(t)); });
+  try { await Promise.race([answered, untilLost(stop.signal), after(PROVE_MS, `our API did not answer within ${PROVE_MS / 1000} seconds`)]); } finally { stop.abort(); }
 }
 /** Ends the worker first, so it lets go of its database, then deletes the database. */
-async function drop() { standIn?.terminate(); const w = await wipe(); return w.stuck ? 'Its database would NOT go.' : w.removed ? 'Its database was deleted.' : 'It left no database.'; }
+async function drop() { standIn?.terminate(); const w = await wipe(); return w.stuck ? 'Its database would NOT go.' : ''; }
 /** forceTls: a secure page can only use gateways that offer a secure connection.
  *  A new name and password every time. Neither is kept, shown or logged, so what Nym writes cannot be read again. */
 async function begin() {
@@ -93,36 +99,49 @@ async function begin() {
   if (standIn) standIn.renew(); else { void m.getTunnelState().catch(() => {}); while (!standIn) await sleep(20); }
   await standIn!.loaded; await m.setupMixTunnel({ forceTls: true, clientId: random(16), storagePassphrase: random(32) });
 }
-/** Opens a line and proves it. Uses up attempts until one works. False when none are left. */
-export async function connect(): Promise<boolean> {
+let up = false, lineNumber = 0, mending: Promise<boolean> | undefined;
+export const isOpen = () => up;
+/** Three attempts, each on a fresh route. False when none worked. */
+async function connect(): Promise<boolean> {
+  up = false; lineNumber++; attempts.length = 0;
   while (attempts.length < ATTEMPTS) {
-    const a: Attempt = { n: attempts.length + 1, text: 'connecting', open: false }, from = performance.now(); let up = 0; attempts.push(a); changed();
+    const a: Attempt = { n: attempts.length + 1, text: 'connecting', open: false }, from = performance.now(); let joined = 0; attempts.push(a); changed();
     try {
       await Promise.race([begin(), after(CONNECT_MS, `no connection in ${CONNECT_MS / 1000} seconds`)]);
-      const how = `connected in ${secs(from)} on port ${standIn!.sockets.at(-1)?.port ?? 'unknown'}`; up = performance.now(); a.text = `${how}, waiting for our test endpoint`; changed();
-      try { await prove(); } catch (e) { a.text = `${how}, dropped ${secs(up)} later: ${tidy(e)}.`; throw e; }
-      a.text = `${how}, and our test endpoint answered ${secs(up)} later`; a.open = true; changed(); return true;
-    } catch (e) { if (!up) a.text = `no line after ${secs(from)}. ${whyNoLine(e)}`; a.text += ` ${await drop()}`; changed(); }
+      const how = `connected in ${secs(from)}`; joined = performance.now(); a.text = `${how}, waiting for our API`; changed();
+      try { await prove(); } catch (e) { a.text = `${how}, dropped ${secs(joined)} later: ${tidy(e)}.`; throw e; }
+      a.text = `${how}, and our API answered ${secs(joined)} later`; a.open = up = true; changed(); return true;
+    } catch (e) { if (!joined) a.text = `no line after ${secs(from)}. ${whyNoLine(e)}`; const stuck = await drop(); if (stuck) a.text += ` ${stuck}`; changed(); }
   }
   return false;
 }
-/** One request through the line. If the line itself has died, opens a new one and asks again. If the line is fine, the error is the request's own.
- *  Asking again is only safe for reading. A page that sends a tip or a claim must first look whether the first one landed. */
-export async function through(url: string, init: RequestInit, ms: number): Promise<{ status: number; body: string }> {
-  for (;;) {
-    const stop = new AbortController(), a = attempts.at(-1), from = performance.now();
-    try { return await Promise.race([get(url, { ...init, signal: stop.signal }), untilLost(stop.signal), after(ms, `no answer in ${ms / 1000} seconds`)]); }
+/** Opens a line, or joins the opening that is already going on. */
+export const openLine = (): Promise<boolean> => (up ? Promise.resolve(true) : (mending ??= connect().finally(() => { mending = undefined; })));
+/** Several requests can notice a dead line at once. Only the first one replaces it. */
+async function replace(dead: number): Promise<boolean> { if (dead === lineNumber && up) { up = false; await drop(); } return openLine(); }
+
+/** One request through the line, to a host that its flow allows.
+ *  Reading: if the line has died, opens a new one and asks again.
+ *  Writing: is sent once. If no answer comes back it throws Unsure, and the caller has to look whether it landed. */
+export async function net(flow: Flow, url: string, init: { method?: string; body?: string } = {}, ms = 60_000): Promise<{ status: number; body: string }> {
+  const rule = mayReach(flow, url);
+  if (!up) { if (!mending) throw new NoLine('no private line is open'); if (!(await openLine())) throw new NoLine('the private line did not come back'); }
+  for (let again = 0; ; again++) {
+    const mine = lineNumber, stop = new AbortController();
+    try { return await Promise.race([get(flow, url, { method: init.method ?? 'GET', ...(init.body ? { body: init.body, headers: { 'content-type': 'application/json' } } : {}), signal: stop.signal }), untilLost(stop.signal), after(ms, `no answer in ${ms / 1000} seconds`)]); }
     catch (e) {
-      stop.abort(); let why = e instanceof LineLost ? e.message : '';
-      if (!why) try { await prove(); } catch (x) { why = tidy(x); }
-      if (!why) throw e;
-      if (a) { a.open = false; a.text += `. Lost during a later request, after ${secs(from)}: ${why}. ${await drop()}`; changed(); }
-      if (!(await connect())) throw new NoLine('the line was lost and every attempt is used');
+      stop.abort(); if (rule.writes) throw new Unsure(tidy(e));
+      let lost = e instanceof LineLost || mine !== lineNumber; if (!lost) try { await prove(); } catch { lost = true; }
+      if (!lost || again >= 2) throw e;
+      if (!(await replace(mine))) throw new NoLine('the private line was lost, and three new attempts failed');
     } finally { stop.abort(); }
   }
 }
+/** What an outside service sees while the line is open: the address of Nym's exit, not the visitor's. Empty when it does not answer. */
+export const outsideAddress = async () => { try { const r = await net('address', ECHO_ORIGIN, {}, 30_000); return r.status === 200 && /^[\d.]{7,15}$/.test(r.body) ? r.body : ''; } catch { return ''; } };
+
 /** Asks Nym to stop if the line is up, then ends its worker and deletes its database. */
-export async function close() { if (attempts.at(-1)?.open) await Promise.race([mix!.disconnectMixTunnel().catch(() => {}), sleep(5000)]); standIn?.terminate(); return wipe(); }
+export async function closeLine() { const was = up; up = false; if (was) await Promise.race([mix!.disconnectMixTunnel().catch(() => {}), sleep(5000)]); standIn?.terminate(); return wipe(); }
 // If the page is closed or left halfway, do what the browser still allows. The next page load finishes the job.
-addEventListener('pagehide', () => { standIn?.terminate(); void wipe(); });
+addEventListener('pagehide', () => { up = false; standIn?.terminate(); void wipe(); });
 addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
