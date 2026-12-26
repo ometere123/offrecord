@@ -11,7 +11,7 @@ import { COMPARE_ZEC, PRACTICE_ZEC } from '../src/settings.ts';
 import { open, type Browser } from '../testing/browsers.ts';
 import { World } from '../testing/world.ts';
 
-const saved = JSON.parse(readFileSync('testing/near-quotes.json', 'utf8')) as { at: number; code: string; quotes: any[]; ordinary: Hex }, [first, second, afterOne, dusty, afterTwo] = saved.quotes, REWARD = parseEther('5');
+const saved = JSON.parse(readFileSync('testing/near-quotes.json', 'utf8')) as { at: number; code: string; quotes: any[]; ordinary: Hex }, [first, second, afterOne, dusty, afterTwo, six] = saved.quotes, REWARD = parseEther('5');
 // What is left after each refund, from the fee in NEAR's own quotes.
 const LEFT = REWARD - BigInt(first.quote.refundFee), LEFT_TWICE = LEFT - BigInt(afterOne.quote.refundFee), DUST = BigInt(dusty.quote.amountIn) - LEFT, word = (n: bigint) => encodeAbiParameters([{ type: 'uint256' }], [n]);
 const TERMS = 'I’m not in a restricted country or on a sanctions list. I understand payments can’t be reversed.', ZEC = 'A brand new private Zcash address (starts with u1).';
@@ -47,7 +47,8 @@ export const claimTests = (name: string) => void describe(`Claim, ${name}`, () =
       await enter(); await b.see('You’re approved: 5.00 USDT.'); const honest = w.near.quote;
       const lies: [string, (q: any) => void, RegExp][] = [['another ZEC address', (q) => { q.quoteRequest.recipient = second.quoteRequest.recipient; }, /NEAR did not sign this quote/], ['another refund address', (q) => { q.quoteRequest.refundTo = '0x00000000000000000000000000000000000000aa'; }, /NEAR did not sign/], ['another amount', (q) => { q.quoteRequest.amount = '1'; }, /NEAR did not sign/], ['another address to pay', (q) => { q.quote.depositAddress = '0x00000000000000000000000000000000000000aa'; }, /NEAR did not sign/]];
       for (const [, change, says] of lies) { w.near.quote = (q) => { const a = honest(q), j = structuredClone(a.json) as any; if (j.quoteRequest) change(j); return { status: a.status, json: j }; }; await quoted(); await b.see('We stopped.'); assert.match(await b.text(), says); assert.doesNotMatch(await b.text(), /Get paid/); }
-      w.shelves.get(56)!.all.delete(`quotes:${tipId}`); w.near.quote = () => ({ status: 201, json: second }); await quoted(); await b.see('This quote pays another Zcash address.'); assert.equal(claims(), 0); // Genuinely signed, but for someone else.
+      w.shelves.get(56)!.all.delete(`quotes:${tipId}`); w.near.quote = () => ({ status: 201, json: second }); await quoted(); await b.see('This quote pays another Zcash address.'); // Genuinely signed, but for someone else.
+      w.shelves.get(56)!.all.delete(`quotes:${tipId}`); w.near.quote = () => ({ status: 201, json: six }); await quoted(); await b.see('This quote is for another amount.'); assert.doesNotMatch(await b.text(), /Get paid/); assert.equal(claims(), 0); // The 6 USDT quote of run R3, for this very address and code.
     } finally { await done(); }
   });
 

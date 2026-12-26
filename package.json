@@ -13,7 +13,8 @@
     "deploy:testnet": "hardhat build && node --env-file-if-exists=.env scripts/deploy.ts",
     "evidence": "node --env-file-if-exists=.env scripts/evidence.ts",
     "practice": "node scripts/practice.ts",
-    "report": "node scripts/report.ts"
+    "report": "node scripts/report.ts",
+    "real": "node --env-file-if-exists=.env scripts/real-run.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "6.0.0",
