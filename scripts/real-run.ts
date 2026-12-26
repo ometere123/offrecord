@@ -1,7 +1,8 @@
 // Runs R1 to R3 with our own money. Without a step it only looks: it reads balances and the gas price, and sends nothing.
 //
 //   npm run real                                              The plan, the cost and what is missing. Read only.
-//   YES="deploy" npm run real -- deploy                       Puts the contract on BNB Chain. Costs gas only.
+//   YES="deploy" npm run real -- deploy                       Puts the contract on BNB Chain, only if it is exactly the one on the test network. Costs gas only. Then verifies it on Sourcify.
+//   npm run real -- verify                                    Only the Sourcify part again. Sends no transaction.
 //   YES="R1 5 USDT" npm run real -- R1 <case> <demo wallet>   Case 1. Posts a tip, waits for the owner's approval on /desk, and pays a plain wallet, the ordinary way.
 //   npm run real -- R2 <case>                                 Case 2. Only watches: the owner tips, approves and claims on the live site. Saves the evidence.
 //   npm run real -- R3-quote <case>                           Case 3. Asks NEAR for the 6 USDT quote, and makes the small file that the owner runs. Sends nothing.
@@ -26,6 +27,7 @@ import { Chain } from '../src/server/chain.ts';
 import { quote, status } from '../src/server/oneclick.ts';
 import { API_ORIGIN, mayPay, NETWORKS, ready, type Network } from '../src/settings.ts';
 import { refundWords, usdt } from '../src/words.ts';
+import { blanked, built, fingerprint, onTestnet, verify } from './contract.ts';
 import type { Request, Signed } from './r3-sign.ts';
 
 const REWARD = parseEther('5'), FLOOR = 100_000_000n, TOO_DEAR = 1_000_000_000n; // 0.1 gwei, and 1 gwei.
@@ -71,11 +73,16 @@ export class RealRun {
     const [gas, price] = await Promise.all([this.chain.rpc<Hex>('eth_getBalance', [this.me.address, 'latest']), this.price()]); this.say(`${this.on.name}. Contract: ${ready(this.on) ? this.on.contract : 'not there yet'}. Gas price: ${formatGwei(price)} gwei.`);
     this.say(`Gas wallet of this script: ${this.me.address}, ${formatEther(BigInt(gas))} BNB. It needs about ${formatEther(price * 2_700_000n)} BNB for the contract, the tip in R1 and the claims in R1 and R3.`);
   }
-  async deploy(bytecode: Hex): Promise<{ address: Hex; transaction: Hex }> {
-    this.allow('deploy'); const nonce = Number(await this.chain.rpc<Hex>('eth_getTransactionCount', [this.me.address, 'pending'])), address = getContractAddress({ from: this.me.address, nonce: BigInt(nonce) }), max = parseEther('100');
-    const { hash } = await this.send('The contract', undefined, `${bytecode}${encodeAbiParameters([{ type: 'address' }, { type: 'uint96' }], [this.on.token, max]).slice(2)}`);
-    for (const server of this.on.servers) { const one = async (name: 'token' | 'maxReward') => this.chain.rpc<Hex>('eth_call', [{ to: address, data: encodeFunctionData({ abi: OFFRECORD, functionName: name }) }, 'latest'], [server]); if (BigInt(await one('token')) !== BigInt(this.on.token) || BigInt(await one('maxReward')) !== max) this.stop(`${server} shows other settings in ${address}.`); }
-    this.say(`The contract is at ${address}. Both servers show the right token and the 100 USDT limit. It has no owner.`); return { address, transaction: hash };
+  /** Both fingerprints. Anything but the same code is refused before a transaction exists. */
+  same(mine: Hex, testnet: Hex) { this.say(`Fingerprint on the test network: ${fingerprint(testnet)}`); this.say(`Fingerprint for ${this.on.name}: ${fingerprint(mine)}`); if (mine !== testnet) this.stop('They differ, so this is not the contract we tested. Nothing was sent.'); this.say('They are the same: same source, same compiler, same settings.'); }
+  /** Asks the network what putting the contract there would cost, without sending anything. */
+  async rehearse(bytecode: Hex) { const gas = BigInt(await this.chain.rpc<Hex>('eth_estimateGas', [{ from: this.me.address, data: this.creation(bytecode), gasPrice: '0x0' }])), price = await this.price(); this.say(`Rehearsed on ${this.on.name}, nothing sent: the contract needs ${gas} gas, about ${formatEther(gas * price)} BNB.`); }
+  creation(bytecode: Hex) { return `${bytecode}${encodeAbiParameters([{ type: 'address' }, { type: 'uint96' }], [this.on.token, parseEther('100')]).slice(2)}` as Hex; }
+  async deploy(bytecode: Hex, testnet: Hex): Promise<{ address: Hex; transaction: Hex }> {
+    this.allow('deploy'); this.same(bytecode, testnet); const nonce = Number(await this.chain.rpc<Hex>('eth_getTransactionCount', [this.me.address, 'pending'])), address = getContractAddress({ from: this.me.address, nonce: BigInt(nonce) }), max = parseEther('100');
+    const { hash } = await this.send('The contract', undefined, this.creation(bytecode));
+    for (const server of this.on.servers) { const one = async (name: 'token' | 'maxReward') => this.chain.rpc<Hex>('eth_call', [{ to: address, data: encodeFunctionData({ abi: OFFRECORD, functionName: name }) }, 'latest'], [server]); if (BigInt(await one('token')) !== BigInt(this.on.token) || BigInt(await one('maxReward')) !== max) this.stop(`${server} shows other settings in ${address}.`); if (blanked(await this.chain.rpc<Hex>('eth_getCode', [address, 'latest'], [server])) !== blanked(built().deployedBytecode)) this.stop(`${server} shows other code at ${address}.`); }
+    this.say(`The contract is at ${address}. Both servers show our code, the right token and the 100 USDT limit. It has no owner.`); return { address, transaction: hash };
   }
 
   /** Everything about case 1 is public on purpose. Its code is made here, kept in an ignored file until the claim has landed, and then deleted. */
@@ -145,9 +152,11 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const api = async (path: string, body: object) => { const r = await fetch(`${API_ORIGIN}/v1/${path}${path === 'health' ? `?chain=${on.chain}` : ''}`, path === 'health' ? {} : { method: 'POST', body: JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
   const run = new RealRun({ on, call: fetch, key, yes: process.env.YES, nearKey: process.env.ONECLICK_API_KEY, api, save });
   try {
-    if (step !== 'deploy' && step && !ready(on)) run.stop('The contract is not on BNB Chain yet.');
-    if (!step) await run.look();
-    else if (step === 'deploy') { if (!test && (ready(on) || existsSync('docs/evidence/deploy-56.json'))) run.stop('The contract is already there.'); const r = await run.deploy(JSON.parse(readFileSync('artifacts/contracts/Offrecord.sol/Offrecord.json', 'utf8')).bytecode); if (!test) writeFileSync('docs/evidence/deploy-56.json', JSON.stringify({ chain: 56, date: new Date().toISOString().slice(0, 10), maxReward: '100 USDT', offrecord: r }, null, 2) + '\n'); }
+    const check = async (address: Hex, tx: Hex) => console.log(`Verified on Sourcify, exact match: ${await verify(on.chain, address, tx, fetch)}`), saved = 'docs/evidence/deploy-56.json';
+    if (step !== 'deploy' && step !== 'verify' && step && !ready(on)) run.stop('The contract is not on BNB Chain yet.');
+    if (!step) { await run.look(); run.same(built().bytecode, await onTestnet(fetch)); if (!ready(on)) await run.rehearse(built().bytecode); }
+    else if (step === 'verify') { const { offrecord: d } = test ? { offrecord: { address: a as Hex, transaction: b as Hex } } : (JSON.parse(readFileSync(saved, 'utf8')) as { offrecord: { address: Hex; transaction: Hex } }); await check(d.address, d.transaction); }
+    else if (step === 'deploy') { if (!test && (ready(on) || existsSync(saved))) run.stop('The contract is already there.'); const r = await run.deploy(built().bytecode, await onTestnet(fetch)); if (!test) writeFileSync(saved, JSON.stringify({ chain: 56, date: new Date().toISOString().slice(0, 10), maxReward: '100 USDT', fingerprint: fingerprint(built().bytecode), offrecord: r }, null, 2) + '\n'); await check(r.address, r.transaction); }
     else if (step === 'R1') await run.r1(Number(a), b as Hex);
     else if (step === 'R2') await run.r2(Number(a));
     else if (step === 'R3-quote') await run.r3Quote(Number(a));

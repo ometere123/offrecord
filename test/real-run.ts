@@ -8,6 +8,7 @@ import { encodeFunctionData, parseEther, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { OFFRECORD, TOKEN } from '../src/abi.ts';
 import type { Signed } from '../scripts/r3-sign.ts';
+import { fingerprint, verify } from '../scripts/contract.ts';
 import { RealRun, type Deps } from '../scripts/real-run.ts';
 import { World } from '../testing/world.ts';
 
@@ -37,9 +38,19 @@ void describe('The script for the real runs', () => {
 
   void it('sends nothing without the owner’s exact words, and puts up a contract that both servers confirm', async () => {
     const code = JSON.parse(readFileSync('artifacts/contracts/Offrecord.sol/Offrecord.json', 'utf8')).bytecode as Hex, caseId = await w.openCase(56), pay = privateKeyToAccount(generatePrivateKey()).address;
-    for (const yes of [undefined, 'yes', 'R1 50 USDT']) { await assert.rejects(run({ yes }).deploy(code), /Nothing was sent/); await assert.rejects(run({ yes }).r1(caseId, pay), /Nothing was sent/); await assert.rejects(run({ yes }).r3({} as Signed), /Nothing was sent/); } assert.equal(await sent(), 0); await run().look(); assert.equal(await sent(), 0);
-    gwei(3); await assert.rejects(run({ yes: 'deploy' }).deploy(code), /far more than planned. Nothing was sent/); assert.equal(await sent(), 0); gwei(0.05);
-    const { address } = await run({ yes: 'deploy' }).deploy(code); assert.ok(((await w.chains.get(56)!.request({ method: 'eth_getCode', params: [address, 'latest'] })) as string).length > 1000); assert.equal(await sent(), 1);
+    for (const yes of [undefined, 'yes', 'R1 50 USDT']) { await assert.rejects(run({ yes }).deploy(code, code), /Nothing was sent/); await assert.rejects(run({ yes }).r1(caseId, pay), /Nothing was sent/); await assert.rejects(run({ yes }).r3({} as Signed), /Nothing was sent/); } assert.equal(await sent(), 0); await run().look(); assert.equal(await sent(), 0);
+    gwei(3); await assert.rejects(run({ yes: 'deploy' }).deploy(code, code), /far more than planned. Nothing was sent/); assert.equal(await sent(), 0); gwei(0.05);
+    const { address } = await run({ yes: 'deploy' }).deploy(code, code); assert.ok(((await w.chains.get(56)!.request({ method: 'eth_getCode', params: [address, 'latest'] })) as string).length > 1000); assert.equal(await sent(), 1);
+  });
+  void it('refuses to put up a contract that differs from the one on the test network by a single byte', async () => {
+    const code = JSON.parse(readFileSync('artifacts/contracts/Offrecord.sol/Offrecord.json', 'utf8')).bytecode as Hex, last = code.slice(-1), other = `${code.slice(0, -1)}${last === '0' ? '1' : '0'}` as Hex; assert.notEqual(fingerprint(code), fingerprint(other));
+    await assert.rejects(run({ yes: 'deploy' }).deploy(other, code), /not the contract we tested. Nothing was sent/); await assert.rejects(run({ yes: 'deploy' }).deploy(code, other), /Nothing was sent/); assert.equal(await sent(), 0); await run().rehearse(code); assert.equal(await sent(), 0); assert.match(said.at(-1)!, /nothing sent: the contract needs 1[78]\d{5} gas/);
+  });
+  void it('calls the source verified only when Sourcify itself shows an exact match', async () => {
+    const at = `0x${'56'.repeat(20)}` as Hex, tx = `0x${'ab'.repeat(32)}` as Hex; let match: string | null = null, after = 'exact_match', posts: any[] = [];
+    const sourcify = (async (u: string, i?: RequestInit) => { const url = String(u); assert.ok(url.startsWith('https://sourcify.dev/server/v2/')); if (i?.method === 'POST') { posts.push(JSON.parse(String(i.body))); return Response.json({ verificationId: 'job' }); } if (url.endsWith('/verify/job')) { match = after; return Response.json({ isJobCompleted: true, contract: { match } }); } return Response.json({ match }); }) as typeof fetch, no = async () => {};
+    assert.equal(await verify(56, at, tx, sourcify, no), `https://repo.sourcify.dev/56/${at}`); assert.equal(posts[0].contractIdentifier, 'project/contracts/Offrecord.sol:Offrecord'); assert.equal(posts[0].creationTransactionHash, tx); assert.doesNotMatch(JSON.stringify(posts[0]), /\/home\/|\/tmp\//); await verify(56, at, tx, sourcify, no); assert.equal(posts.length, 1, 'asks once');
+    match = null; after = 'match'; await assert.rejects(verify(56, at, tx, sourcify, no), /does not show an exact match/);
   });
   void it('R1: posts the tip, waits for the owner’s approval, pays the plain wallet, and deletes the code', async () => {
     const pay = privateKeyToAccount(generatePrivateKey()).address, caseId = await w.openCase(56), going = run({ yes: 'R1 5 USDT' }).r1(caseId, pay), quiet = going.catch(() => {}), tipId = Number(/tip (\d+)/.exec(await heard(/approve tip/))![1]); assert.equal(statSync(`${dir}/.env.r1`).mode & 0o777, 0o600); await w.approve(56, tipId); await going; void quiet;

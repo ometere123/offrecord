@@ -43,6 +43,8 @@ export class World {
   refuses: ((server: string, method: string) => boolean) | undefined;
   /** While this is waiting, the page's own code has not arrived yet, as on a slow phone. */
   slow: Promise<unknown> | undefined;
+  /** How many of the site's files are on their way to the browser right now. */
+  onTheWay = 0;
   /** What NEAR's service answers. The tests change it. */
   near: { quote: (body: any) => { status: number; json: unknown }; status: (address: string, withKey: boolean) => { status: number; json: unknown } } = { quote: () => ({ status: 500, json: {} }), status: () => ({ status: 404, json: { message: 'not found' } }) };
 
@@ -134,7 +136,7 @@ export class World {
     this.#next = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-H', '127.0.0.1', '-p', String(app)], { env: { ...process.env, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', TEST_DIST: DIST, TEST_CHAIN: `http://127.0.0.1:${rpc}`, TEST_CLOCK_SHIFT: String(Math.round(this.#shift)), NODE_OPTIONS: `--import=./testing/redirect.mjs` }, stdio: 'ignore' });
     const standIn = Buffer.from(`/* rollup-plugin-web-worker-loader */\n${readFileSync('testing/nym-stand-in.js', 'utf8')}`).toString('base64'), kept = new Map<string, Buffer>();
     // Everything from the site passes through unchanged, except that Nym's own worker code is swapped for the stand-in.
-    const front = await listen(createServer((q, s) => { httpGet({ host: '127.0.0.1', port: app, path: q.url, headers: { host: q.headers.host ?? '', 'accept-encoding': 'identity' } }, (r) => { const parts: Buffer[] = []; r.on('data', (d) => parts.push(d)); r.on('end', async () => { if (/\.js(\?|$)/.test(q.url!)) await this.slow;
+    const front = await listen(createServer((q, s) => { this.onTheWay++; s.on('close', () => this.onTheWay--); httpGet({ host: '127.0.0.1', port: app, path: q.url, headers: { host: q.headers.host ?? '', 'accept-encoding': 'identity' } }, (r) => { const parts: Buffer[] = []; r.on('data', (d) => parts.push(d)); r.on('end', async () => { if (/\.js(\?|$)/.test(q.url!)) await this.slow;
       let b = Buffer.concat(parts); const h = { ...r.headers }; delete h['content-length']; delete h['transfer-encoding'];
       if (b.length > 5e6) { let made = kept.get(q.url!); if (!made) { const t = b.toString('utf8'), i = t.indexOf('Lyogcm9sbHVw'); if (i >= 0) { let j = i; while (/[A-Za-z0-9+/=]/.test(t[j])) j++; made = Buffer.from(t.slice(0, i) + standIn + t.slice(j)); kept.set(q.url!, made); } } b = made ?? b; }
       s.writeHead(r.statusCode!, h); s.end(b); }); }).on('error', () => { s.writeHead(502); s.end(); }); }));
