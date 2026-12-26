@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-26",
+  "about": "The owner's own devices, over the real Nym network, against our Gate 1 test endpoint. The full table is in gate1/README.md.",
+  "runs": [
+    { "device": "iPhone, Chrome (Safari's engine), Wi-Fi, first rule", "opened": "68.7 s", "through": "Everything answered", "direct": "Not blocked. This run found the gap, and it was closed the same day." },
+    { "device": "iPhone, Chrome 159 (Safari's engine), Wi-Fi", "opened": "34.9 s", "through": "Nothing answered. Nym's exit went silent.", "direct": "3 refused" },
+    { "device": "Laptop, Chrome 159", "opened": "12.9 s", "through": "Everything answered", "direct": "3 refused" },
+    { "device": "Laptop, Chrome 159", "opened": "11.6 s", "through": "Everything answered", "direct": "3 refused" },
+    { "device": "iPhone, Chrome 159 (Safari's engine), home Wi-Fi, on /tip", "opened": "16.0 s, on the second attempt", "through": "Everything answered", "direct": "3 refused by the guard, 3 by the browser" }
+  ]
+}

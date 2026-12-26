@@ -1,4 +1,6 @@
 // Home. The hero is "The window": someone in there knows, and the bar covers their face.
+import { PRIVATE } from '../../saved';
+import { HIDDEN_BY } from '../../settings';
 import { Frame } from '../../ui/frame';
 import { Bar, ExampleRecord, Row } from '../../ui/record';
 import { Start } from './start';
@@ -33,7 +35,7 @@ export default function Home() {
         <div className="wrap"><div className="words">
           <h1 id="hero"><span>The reward is on the record.</span> <span>You’re off it.</span></h1>
           <p className="line">Companies lock a reward in public. You send what you know, sealed. You get paid without giving a name.</p>
-          <p className="row"><a className="button" href="/tip?line=practice">Try it free (4 minutes)</a><a className="button quiet" href="/trace">Follow a real payout</a></p>
+          <p className="row"><a className="button" href="/tip?line=practice">Try it free (4 minutes)</a><a className="button quiet" href="/trace">{PRIVATE ? 'Follow a real payout' : 'Try to find the tipster'}</a></p>
         </div></div>
         <Start />
       </section>
@@ -62,7 +64,7 @@ export default function Home() {
         <div className="cards">
           <div><p className="tag ok">Checked on BNB Chain</p><h3>The money is locked first</h3><p>The contract holds the reward before the first tip arrives. It has no owner and no pause button.</p></div>
           <div><p className="tag ok">Checked on BNB Chain</p><h3>Nobody can redirect it</h3><p>Your signature names where the money goes. Change the address, and the contract refuses.</p></div>
-          <div><p className="tag night">You still have to trust</p><h3>The company, and our page host</h3><p>The company has to judge fairly. Vercel sees your internet address when the page loads, unless you use Tor or a VPN.</p></div>
+          <div><p className="tag night">You still have to trust</p><h3>The company, and our page host</h3><p>The company has to judge fairly. Vercel sees your internet address when the page loads{HIDDEN_BY && `, unless you use ${HIDDEN_BY}`}.</p></div>
         </div>
         <p className="more"><a href="/proof#limits">All limits</a></p>
       </div></section>
