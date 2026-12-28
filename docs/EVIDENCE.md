@@ -51,7 +51,7 @@ Both quotes are real, and neither was ever paid. Asked without a key on 26 Decem
 
 ## Tests
 
-112 passed and 0 failed on 26 December 2026, in Chromium and WebKitGTK. Historical run. Revision unknown.
+116 passed and 0 failed on 28 December 2026, in Chromium 158.0.8127.0 (alternate headless binary) and WebKit 26.6. Tested revision 2572ca58aa9359b77f50fe656dc7cdf46ff100dd
 
 **Claim, webkit**
 - pays once on a double click, says "Swapped" only with proof, and finds it all again after a reload
@@ -108,6 +108,12 @@ Both quotes are real, and neither was ever paid. Asked without a key on 26 Decem
 - chromium, 1280 pixels: with no wallet, the sample can be followed by keyboard to the opened locked part, and nothing is sent or saved
 - webkit, 360 pixels: with no wallet, the sample can be followed by keyboard to the opened locked part, and nothing is sent or saved
 - webkit, 1280 pixels: with no wallet, the sample can be followed by keyboard to the opened locked part, and nothing is sent or saved
+
+**Routing report**
+- shows no latency when every attempt failed
+- needs ten successes in each arm for every flow
+- counts failed or missing first attempts and ignores repeated polling
+- keeps full IPs and unexpected echo responses out of the report
 
 **Public pages, chromium**
 - all six attacks fail, with the contract’s own word, and NEAR’s two answers are shown as they are
