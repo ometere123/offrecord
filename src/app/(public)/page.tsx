@@ -81,7 +81,7 @@ export default function Home() {
         <p className="more"><a href="/proof#limits">All limits</a></p>
       </div></section>
 
-      <section className="part close" aria-labelledby="try"><div className="wrap"><h2 id="try">Be Zac for four minutes.</h2><p className="row"><a className="button" href="/tip?line=practice">Try it free (4 minutes)</a></p></div></section>
+      <section className="part close" aria-labelledby="try"><div className="wrap"><h2 id="try">Be Zac for four minutes.</h2><p>Use invented details. Our server can read practice tips. The ZEC swap is simulated.</p><p className="row"><a className="button" href="/tip?line=practice">Try it free (4 minutes)</a></p></div></section>
     </Frame>
   );
 }

@@ -16,7 +16,7 @@ export default async function Tip({ searchParams }: { searchParams: Promise<Reco
     <Frame here={line === 'main' ? '/tip' : undefined}>
       <div className="wrap narrow">
         <div className="head"><h1>{line === 'practice' ? 'Send a practice tip' : 'Send a tip'}</h1>
-          <p className="lead">{line === 'practice' ? 'You are Zac. This is the real tip page, the real private line and the real contract, on a public test network with practice money. It takes about four minutes.' : 'Write what you know. It is sealed on this device, and only the company can open it.'}</p></div>
+          <p className="lead">{line === 'practice' ? 'You are Zac. Use invented details only. Our server plays the company and can read your practice tip. The sealed tip stays on a public test network. Allow about four minutes.' : 'Write what you know. It is sealed on this device, and only the company can open it.'}</p></div>
         <TipForm line={line} cases={cases} down={down} />
       </div>
     </Frame>

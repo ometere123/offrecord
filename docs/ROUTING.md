@@ -57,6 +57,6 @@ Before the site was finished, only the line itself was tested, on a test page. T
 
 ## Speed, with Nym and without
 
-On the test network a quote is simulated, so NEAR’s own time is not in “Get a quote”.
+On the test network a quote is simulated, so NEAR’s own time is not in “Get a quote”. Each flow uses its first attempt per journey. Missing attempts count as failures. Times show the median and worst successful attempt.
 
 **Not measured yet.** `npm run report` measures four flows, at least 10 times each, over the real Nym network. The computer that builds this site can’t reach Nym, so these runs wait for the owner’s own laptop. No number is shown before that.

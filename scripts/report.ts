@@ -13,22 +13,28 @@ import { goAround } from '../testing/go-around.ts';
 import { practiceRun, type Mode, type Run } from '../testing/robot.ts';
 
 const FILE = 'docs/evidence/routing.json', count = Number(process.env.RUNS ?? 10), device = process.env.DEVICE ?? `${{ darwin: 'Mac', win32: 'Windows laptop', linux: 'Linux computer' }[platform() as string] ?? 'Computer'}, robot Chromium`;
-const cut = (a: string) => (a ? a.replace(/\d+\.\d+$/, 'x.x') : 'no answer'), sec = (ms: number) => Math.round(ms / 100) / 10;
-const stats = (good: number[], failed: number) => { const s = [...good].sort((a, b) => a - b); return { runs: good.length + failed, failed, middle: s.length ? s[Math.floor((s.length - 1) / 2)]! : 0, worst: s.at(-1) ?? 0 }; };
+import { complete, mask, samples, stats } from './measurements.ts';
 const FOUR = [['Read a case', 'readCase'], ['Send a tip', 'sendTip'], ['Check a code', 'checkCode'], ['Get a quote', 'quote']] as const;
 
 // 1. Every way around Nym, from both pages, on the live site.
 const b = await chromium.launch(process.env.HTTPS_PROXY ? { proxy: { server: process.env.HTTPS_PROXY } } : {}), page = await b.newPage(), blocked: Record<string, string> = {};
 for (const path of ['/tip', '/claim']) { await page.goto(SITE + path); const r = await page.evaluate<Awaited<ReturnType<typeof goAround>>, string>(`((__name) => (${goAround})(${JSON.stringify(API_ORIGIN)}))((f) => f)` as never, API_ORIGIN); for (const [how, what] of Object.entries(r.out)) blocked[`${path}, ${how}`] = what; } await b.close();
 console.log('Direct calls:', Object.values(blocked).every((v) => v === 'refused') ? `all ${Object.keys(blocked).length} refused` : blocked);
+if (!Number.isInteger(count) || count < 1) throw new Error('RUNS must be a positive integer');
 if (process.env.ONLY === 'blocked') process.exit(0);
 
 // 2. The same live flows, over Nym and then directly.
 const all: Record<Mode, Run[]> = { real: [], 'stand-in': [] };
 for (const mode of ['real', 'stand-in'] as const) for (let i = 1; i <= count; i++) { const r = await practiceRun(SITE, mode); all[mode].push(r); console.log(`${mode === 'real' ? 'Over Nym' : 'Directly'}, run ${i} of ${count}: ${r.finished ? 'finished' : `stopped, ${r.why}`} in ${r.seconds} s. Lines opened in ${r.opened.join(' s and ') || '-'} s.`); }
-const direct = await fetch(ECHO_ORIGIN).then((r) => r.text()).catch(() => ''), of = (m: Mode, flow: string) => { const c = all[m].flatMap((r) => r.calls).filter((x) => x.flow === flow); return c.length ? stats(c.filter((x) => x.ok).map((x) => sec(x.ms)), c.filter((x) => !x.ok).length) : null; };
-const nym = all.real, run: Routing = { date: new Date().toISOString(), device, outside: { nym: cut(nym.find((r) => r.outside)?.outside ?? ''), direct: cut(direct.trim()) }, opened: stats(nym.flatMap((r) => r.opened), nym.filter((r) => /did not open/.test(r.why ?? '')).length), finished: `${nym.filter((r) => r.finished).length} of ${count}`, speeds: FOUR.map(([name, f]) => ({ flow: name, nym: of('real', f), direct: of('stand-in', f) })), blocked };
-console.table(run.speeds.map((s) => ({ flow: s.flow, 'Nym, middle': s.nym?.middle, 'Nym, worst': s.nym?.worst, 'direct, middle': s.direct?.middle, 'direct, worst': s.direct?.worst })));
-// Only runs that went over the real Nym network are saved, and only with enough of them.
-if (count < 10 || run.speeds.some((s) => !s.nym || s.nym.runs < 10)) { console.log('Not saved: the report needs at least 10 runs of each flow over Nym.'); process.exit(1); }
+const direct = await fetch(ECHO_ORIGIN).then(r => r.ok ? r.text() : '').catch(() => '');
+const nym = all.real, outside = { nym: mask(nym.find(r => r.outside)?.outside ?? ''), direct: mask(direct.trim()) };
+const speeds = FOUR.map(([flow, f]) => ({flow, nym: samples(nym, f), direct: samples(all['stand-in'], f)}));
+console.table(speeds.map(s => ({flow:s.flow, nym:s.nym.middle, direct:s.direct.middle, nymFailures:s.nym.failed, directFailures:s.direct.failed})));
+if (!complete(speeds) || Object.values(outside).includes('no answer') || outside.nym === outside.direct ||
+    !Object.keys(blocked).length || Object.values(blocked).some(v => v !== 'refused') ||
+    ![nym, all['stand-in']].every(group => group.some(r => r.finished))) {
+  console.error('Not saved. Require distinct masked echo addresses, refused direct calls, completed journeys and ten successful first attempts per flow on each route.');
+  process.exit(1);
+}
+const run = { date: new Date().toISOString(), device, outside, opened: stats(nym.flatMap(r => r.opened), nym.filter(r => /did not open/.test(r.why ?? '')).length), finished: `${nym.filter(r => r.finished).length} of ${count}`, speeds, blocked };
 const saved = JSON.parse(readFileSync(FILE, 'utf8')) as { runs: Routing[] }; writeFileSync(FILE, JSON.stringify({ runs: [...saved.runs.filter((r) => r.device !== device), run] }, null, 2) + '\n'); await import('./documents.ts').then((d) => d.writeDocuments()); console.log(`Saved in ${FILE} and docs/ROUTING.md.`);

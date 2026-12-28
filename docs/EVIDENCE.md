@@ -51,7 +51,7 @@ Both quotes are real, and neither was ever paid. Asked without a key on 26 Decem
 
 ## Tests
 
-112 passed and 0 failed on 26 December 2026, in Chromium and WebKitGTK.
+112 passed and 0 failed on 26 December 2026, in Chromium and WebKitGTK. Historical run. Revision unknown.
 
 **Claim, webkit**
 - pays once on a double click, says "Swapped" only with proof, and finds it all again after a reload

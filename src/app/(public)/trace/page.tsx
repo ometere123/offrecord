@@ -48,7 +48,7 @@ export default function Trace() {
 
         <section id="near" className="part" aria-labelledby="near-title"><h2 id="near-title">Ask NEAR about both kinds of swap</h2><p className="lead">NEAR has a public page that looks up any swap. Your browser asks it about two: an ordinary one and a private one.</p><AskNear /></section>
 
-        <section className="part" aria-labelledby="hops"><h2 id="hops">Follow case 2, one hop at a time</h2><p className="lead">{PRIVATE ? 'Every link is a real transaction.' : `Until the first real payout, hops 1 to 3 show practice case ${KEPT.paid.caseId} on the test network. It is the same contract.`}</p>
+        <section className="part" aria-labelledby="hops"><h2 id="hops">Follow case {PRIVATE ? 2 : KEPT.paid.caseId}, one hop at a time</h2><p className="lead">{PRIVATE ? 'Every link is a real transaction.' : `Until the first real payout, hops 1 to 3 show practice case ${KEPT.paid.caseId} on the test network. It is the same contract.`}</p>
           <ol className="hops">
             <Hop n={1} name="The company locks the reward" mark={PRIVATE ? null : <Practice />} can={<Out to={PRIVATE ? tx(PRIVATE.opened) : paid['Case opened, reward locked']}>The company, the amount and the dates</Out>} cannot="Nothing is hidden here. The company is public." />
             <Hop n={2} name="A sealed tip arrives, and is approved" mark={PRIVATE ? null : <Practice />} can={<><Out to={PRIVATE ? tx(PRIVATE.approved) : paid['Tip approved']}>The approval, and when</Out>. Every sealed tip has the same size.</>} cannot="What it says, who wrote it, and from which internet address. The transaction was sent by our relay." />

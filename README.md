@@ -1,12 +1,12 @@
 # Offrecord
 
 Companies pay rewards for tips, but whoever collects one has to give a name or a wallet. So the people who know the most say nothing.
-**Offrecord locks the reward in public, takes the tip sealed, and pays it out as private ZEC to someone nobody has to name.**
+**Offrecord locks a reward on BNB Chain and accepts a sealed tip. The testnet demo releases Practice USDT and simulates the final swap to private ZEC.**
 
 ![The Offrecord home page. An office block at night with one lit window. A black bar covers the face of the person inside.](docs/home.jpg)
 
 **Live:** [offrecord-two.vercel.app](https://offrecord-two.vercel.app), on the BNB Chain test network
-**Video:** not recorded yet
+**Demo:** [Walkthrough](docs/DEMO.md) · [Submission materials](docs/SUBMISSION.md)
 
 > A hackathon build. Not audited. Do not use it for a tip that could put you in danger.
 
@@ -23,7 +23,7 @@ One table for each track is in [JUDGES.md](JUDGES.md) and on [/judges](https://o
 ## How it works
 
 1. **The company locks the reward.** USDT goes into a contract with no owner and no pause button.
-2. **You send a sealed tip.** Your browser seals it for the company’s key, and sends it through the Nym network. You get a 28-character callback code. Nothing is saved.
+2. **You send a sealed tip.** Your browser seals it for the company’s key, and sends it through the Nym network. You get a 28-character callback code. Keep the code yourself. The sealed tip remains on the public chain.
 3. **The company approves one tip.** From then on it can’t take the reward back, unless nobody claims it for 90 days.
 4. **You claim with your code.** Your browser makes a signature that names where the money goes. The contract pays a one-time NEAR address, and NEAR swaps it to a private Zcash address that you made for this.
 
@@ -48,6 +48,10 @@ One table for each track is in [JUDGES.md](JUDGES.md) and on [/judges](https://o
 ## Who can see what
 
 The full table is on [Proof](https://offrecord-two.vercel.app/proof#who) and in [THREAT-MODEL.md](THREAT-MODEL.md). In short: the public sees the company, the reward and the payout. The company sees what the tip says. NEAR and our server see the new ZEC address, but not who owns it. Vercel, which hosts the pages, sees your internet address when the page loads. Nobody can see your name on the record. [All limits](https://offrecord-two.vercel.app/proof#limits).
+
+## Verify a revision
+
+Run `SAVE=1 npm test` from a clean Git checkout after installing dependencies and browsers. This records the tested commit, Node version and browser versions. The generated report is a separate change. The Verify Offrecord workflow retains the JSON as a build artifact. A historical report without a commit cannot establish the status of the current revision.
 
 ## Run it
 

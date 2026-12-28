@@ -23,7 +23,7 @@ export default function Proof() {
         <section id="real"><h2>Real or simulated</h2>
           <Table name="Real or simulated" head={['Part', 'Today', 'What that means']} rows={[
             ['The contract', 'Real, on a public test network', 'It locks and releases Practice USDT. The money is worth nothing, and the rules are the real ones.'],
-            ['Sealing a tip', 'Real', 'Your browser seals it. Our server passes on 2,048 bytes that it can’t read.'],
+            ['Sealing a tip', 'Real', 'Your browser seals it. The relay forwards 2,048 sealed bytes. In practice our server also holds the company key and can read the tip.'],
             ['The private line', 'Real', 'Tip and Claim send everything through the Nym network, or not at all.'],
             ['The practice company', 'Played by our server', 'Harbour Exchange is invented. Our server holds its key, so it can read practice tips.'],
             ['NEAR’s signed private quotes', 'Real, never paid', 'NEAR signs them, and our page checks the signature. No money has gone through one yet.'],
@@ -48,12 +48,12 @@ export default function Proof() {
           <Table name="Runs on real devices" head={['Device', 'Date', 'Line opened after', 'Result']} rows={devices.runs.map((r) => [r.device, savedDay(r.date), r.opened, r.result])} />
           <p className="soft">Before the site was finished, we tested only the line itself, on a test page, {savedDay(gate1.date)}. The runs that failed are here too.</p>
           <Table name="Gate 1 runs" head={['Device', 'Line opened after', 'Through Nym', 'Direct calls']} rows={gate1.runs.map((r) => [r.device, r.opened, r.through, r.direct])} />
-          <h3>Speed, with Nym and without</h3>
+          <h3>Speed, with Nym and without</h3><p>Each flow uses its first attempt per journey. Missing attempts count as failures. Times show the median and worst successful attempt.</p>
           {ROUTES.length ? ROUTES.map((r) => <div key={r.date + r.device}><p className="soft">{r.device}, {savedDay(r.date)}. The line opened in {r.opened.middle} s, worst {r.opened.worst} s, and {r.opened.failed} of {r.opened.runs} did not open. An outside service saw {r.outside.nym} with Nym and {r.outside.direct} without.</p><Table name="Speed" head={['Flow', 'Through Nym', 'Direct']} rows={r.speeds.map((s) => [s.flow, speed(s.nym), speed(s.direct)])} /></div>) : <p className="soft">Not measured yet. These numbers come from <code>npm run report</code>, over the real Nym network. We will not show any before that run.</p>}
         </section>
 
         <section id="tests" className="part"><h2>Tests</h2>
-          {TESTS.ran ? <><p className="lead">{TESTS.passed} passed and {TESTS.failed} failed on {savedDay(TESTS.ran)}, in {TESTS.browsers!.join(' and ')}.</p><div className="plain">{TESTS.list!.map((g) => <div key={g.group}><h3>{g.group}</h3>{g.tests.map((t) => <p key={t}>{t}</p>)}</div>)}</div></> : <p className="lead">The saved result of the last full run goes here.</p>}
+          {TESTS.ran ? <><p className="lead">{TESTS.passed} passed and {TESTS.failed} failed on {savedDay(TESTS.ran)}, in {TESTS.browsers!.join(' and ')}. {TESTS.commit ? 'Tested revision ' + TESTS.commit : 'Historical run. Revision unknown.'}</p><div className="plain">{TESTS.list!.map((g) => <div key={g.group}><h3>{g.group}</h3>{g.tests.map((t) => <p key={t}>{t}</p>)}</div>)}</div></> : <p className="lead">The saved result of the last full run goes here.</p>}
           <p className="soft">The browser tests run the real pages, the real API code and the real contract on one computer. Nym’s network is played by a stand-in there, so these tests do not prove that a real Nym line opens. Only the runs on real devices above do.</p>
           <h3>A robot on the live practice line</h3><Table name="Robot runs" head={['Way', 'Result']} rows={[['Over the real Nym network', robotWords(ROBOT.real)], ['With a stand-in for Nym, so it checks our site and API but says nothing about Nym', robotWords(ROBOT['stand-in'])]]} />
           <h3>Run them yourself</h3><pre>npm ci{'\n'}npx playwright install --with-deps chromium webkit{'\n'}npm test</pre></section>

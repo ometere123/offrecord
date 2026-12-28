@@ -24,7 +24,7 @@ export async function open(name: string, s: Shape = {}): Promise<Browser> {
   const mine: Browser = {
     name, wait: (f, ...args) => until(() => mine.run(f, ...args)), go: (url) => page.goto(url, { waitUntil: 'load' }), run: (f, ...args) => page.evaluate(`((__name) => (${f})(...${JSON.stringify(args)}))((f) => f)`),
     press: (words) => page.getByRole('button', { name: words, exact: true }).click(), fill: (label, text) => page.getByLabel(label).fill(text), tick: (label) => page.getByLabel(label).check(),
-    outside: (answer) => ctx.route((u) => u.hostname !== '127.0.0.1', async (r) => { const q = r.request(), a = await answer({ url: q.url(), init: { method: q.method(), body: q.postData() ?? undefined } }); await r.fulfill({ status: a.status, body: a.body, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }); }),
+    outside: (answer) => ctx.route((u) => u.protocol !== 'blob:' && u.hostname !== '127.0.0.1', async (r) => { const q = r.request(), a = await answer({ url: q.url(), init: { method: q.method(), body: q.postData() ?? undefined } }); await r.fulfill({ status: a.status, body: a.body, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }); }),
     see: async (words, ms = 20_000) => { await page.getByText(words).filter({ visible: true }).first().waitFor({ timeout: ms }); }, text: () => page.locator('body').innerText(), shot: (path) => page.screenshot({ path, fullPage: true }), key: (k) => page.keyboard.press(k), tap: (s) => page.locator(s).first().click(), close: () => { mine.playing = undefined; return b.close(); },
   };
   return mine;
