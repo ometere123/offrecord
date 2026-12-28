@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.next/
+.next-test/
+*.tsbuildinfo
+.vercel/
+next-env.d.ts
+.wrangler/
+near-check-result.json
+.env*
+.dev.vars
+artifacts/
+cache/

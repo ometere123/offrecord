@@ -1,0 +1,26 @@
+{
+  "near": {
+    "made": "2026-12-26T18:51:03.062Z",
+    "ordinary": {
+      "address": "0xbD8009f104a8090aA012a4beDF5A1f18179903e4",
+      "word": "PENDING_DEPOSIT"
+    },
+    "private": {
+      "address": "0xff547bb1E9fdE9dAf41fa1f23eed5fD4c8b40C3c",
+      "word": "Not found"
+    },
+    "asked": "2026-12-26T18:52:42.000Z",
+    "how": "Asked by a separate web reader, without a key. The ordinary quote answered 200, the private one 404."
+  },
+  "attacks": {
+    "asked": "2026-12-26T18:51:03.062Z",
+    "answers": {
+      "redirect": "BadSignature",
+      "early": "NotApproved",
+      "twice": "NotApproved",
+      "stranger": "NotCompany",
+      "back": "TooEarly",
+      "copy": "The copy does not open"
+    }
+  }
+}

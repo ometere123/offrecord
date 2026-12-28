@@ -1,0 +1,9 @@
+// Runs inside a page. Tries every way a browser has to go around Nym, and says how each one ended. Used by the tests and by "npm run report".
+export async function goAround(api: string): Promise<{ out: Record<string, string>; blocked: string[] }> {
+      const out: Record<string, string> = {}, blocked: string[] = [], z = (ms: number) => new Promise((y) => setTimeout(y, ms)); document.addEventListener('securitypolicyviolation', (e) => blocked.push(e.effectiveDirective));
+      const t = async (n: string, f: () => unknown) => { try { const v = await f(); out[n] = v === false ? 'refused' : 'WENT THROUGH'; } catch { out[n] = 'refused'; } };
+      await t('fetch', () => fetch(api)); await t('XMLHttpRequest', () => new XMLHttpRequest()); await t('sendBeacon', () => navigator.sendBeacon(api, 'x')); await t('EventSource', () => new EventSource(api)); await t('WebSocket', () => new WebSocket('wss://example.com')); await t('WebRTC', () => new (window as any).RTCPeerConnection());
+      const frame = document.createElement('iframe'); document.body.append(frame); await t('fetch from a blank frame', () => (frame.contentWindow as any).fetch(api)); await t('image', () => new Promise((y, n) => { const i = new Image(); i.onload = y; i.onerror = n; i.src = `${api}/x.png`; }));
+      const f2 = document.createElement('iframe'); f2.src = api; document.body.append(f2); const s = document.createElement('script'); s.src = `${api}/x.js`; document.body.append(s); const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = `${api}/x.css`; document.head.append(l); const p = document.createElement('link'); p.rel = 'prefetch'; p.href = `${api}/y`; document.head.append(p);
+      const form = document.createElement('form'); form.action = api; form.method = 'post'; form.target = 'x'; document.body.append(form); form.submit(); await z(700); frame.remove(); f2.remove(); return { out, blocked: [...new Set(blocked)] };
+    }

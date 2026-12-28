@@ -1,0 +1,12 @@
+.desk { max-width: 1000px; }
+.facts-row { display: flex; flex-wrap: wrap; gap: 16px 48px; } .facts-row dt { font-size: 14px; color: var(--soft); } .facts-row dd { font: 500 20px/1.4 var(--mono); }
+.sheet form > * + * { margin-top: 20px; } .three { display: grid; gap: 20px; grid-template-columns: repeat(3, 1fr); align-items: end; } @media (max-width: 760px) { .three { grid-template-columns: 1fr; } }
+.grow input { flex: 1 1 260px; width: auto; font-size: 15px; }
+.cases { margin: clamp(36px, 5vw, 64px) 0; } .cases > h2 { margin-bottom: 20px; } .case-top { display: flex; gap: 16px; justify-content: space-between; align-items: flex-start; } .case-top .tag { flex: none; max-width: 45%; }
+.small-print { font-size: 14px; line-height: 1.6; color: var(--ink-soft); overflow-wrap: anywhere; } .case-top + .small-print { margin-top: 8px; }
+.inbox > li { border-top: 1px solid var(--rule); padding: 18px 0; } .inbox > li > * + * { margin-top: 10px; } .inbox blockquote { white-space: pre-wrap; overflow-wrap: anywhere; } .inbox summary { cursor: pointer; } .inbox details blockquote { margin-top: 10px; }
+.opened { border-left: 4px solid var(--ink); padding: 2px 0 2px 16px; }
+.counts { display: grid; gap: 1px; grid-template-columns: repeat(4, 1fr); background: var(--rule); border: 1px solid var(--rule); margin: 14px 0; } .counts > div { background: var(--paper); padding: 16px; } .counts dt { font-size: 14px; color: var(--ink-soft); } .counts dd { font: 500 30px/1.2 var(--mono); margin-top: 6px; } .counts small { display: block; font-size: 13px; line-height: 1.5; color: var(--ink-soft); margin-top: 4px; } @media (max-width: 760px) { .counts { grid-template-columns: 1fr 1fr; } }
+/* The sample. Its label stays under the menu for as long as any of it is on the screen. */
+.sample-bar { position: sticky; top: 68px; z-index: 10; display: flex; align-items: center; justify-content: space-between; gap: 8px 20px; padding: 10px clamp(16px, 4vw, 44px); background: var(--lamp); color: #1a1007; } .sample-bar p { font-weight: 600; font-size: 16px; line-height: 1.35; } .sample-bar button { flex: none; } .sample-bar button.quiet:hover:not(:disabled) { background: rgb(26 16 7 / .1); } .sample-bar :focus-visible { outline-color: #1a1007; }
+html:has(.sample-bar) { scroll-padding-top: 156px; } #sample-title:focus { outline: none; } .sample [role=status] > * + * { margin-top: 14px; } #see-sample { text-wrap: balance; }

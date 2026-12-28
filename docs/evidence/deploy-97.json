@@ -1,0 +1,18 @@
+{
+  "chain": 97,
+  "date": "2026-12-26",
+  "compiler": "0.8.27+commit.40a35a09",
+  "maxReward": "100 USDT",
+  "practiceUsdt": {
+    "address": "0x75a1002240ef93975eda240988019f08c3bdce7a",
+    "transaction": "0x30aa5800a630d288f74b8f8e230527491686c2e76f8313e1494ac6648c3b4565",
+    "block": 150773941,
+    "gas": 530292
+  },
+  "offrecord": {
+    "address": "0x1f118af88cfd3038ee8d3c2c78508de95d3cb511",
+    "transaction": "0x2a97483a616ba93d85cd1ed976c978f8ca92decf0d633814c7d943c38851d53a",
+    "block": 150773951,
+    "gas": 1742014
+  }
+}

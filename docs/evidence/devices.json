@@ -1,0 +1,7 @@
+{
+  "about": "The owner's own devices, on the finished live site, over the real Nym network. The owner ran the practice line by hand and reported the result. A time that nobody measured is not shown.",
+  "runs": [
+    { "date": "2026-12-26T21:57:00Z", "device": "iPhone, Chrome (Safari's engine), home Wi-Fi", "opened": "45 s on /tip. Not timed on /claim", "result": "Passed. Sealed tip, approval, claim with the code, and the locked part opened. It ended with “Simulated” and “Nothing was saved here.”" },
+    { "date": "2026-12-26", "device": "Laptop, Chrome", "opened": "Not timed", "result": "Passed" }
+  ]
+}

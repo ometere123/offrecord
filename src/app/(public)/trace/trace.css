@@ -1,0 +1,9 @@
+.marks { display: flex; flex-wrap: wrap; gap: 12px 28px; margin-top: 26px; font-size: 15px; color: var(--soft); } .marks span { display: inline-flex; gap: 10px; align-items: center; }
+.two { display: grid; gap: 24px; grid-template-columns: 1fr 1fr; } .side-top { padding: 26px clamp(18px, 2.4vw, 32px) 14px; } .side-top h3 { font-size: 27px; } .side .record { border-top: 1px solid var(--rule); } .side dd { text-align: right; } .side .payee dd { text-align: left; }
+.waiting { font-size: 14px; color: var(--ink-soft); } .two + .soft { margin-top: 20px; font-size: 16px; }
+.near { max-width: 816px; } .near .record { padding: 0; } .near dt small { display: block; font-size: 13px; margin-top: 3px; } .near dd { font-weight: 600; }
+.hops > li { display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: 14px 36px; padding: 26px 0; border-top: 1px solid var(--night-line); } .hops h3 { font-size: 21px; } .hops h4 { margin: 0 0 6px; font: 600 14px/1.4 var(--sans); color: var(--soft); } .hop-name { display: grid; grid-template-columns: 28px 1fr; gap: 10px 0; align-content: start; justify-items: start; } .hop-name .mono { color: var(--lamp); padding-top: 2px; } .hop-name .tag { grid-column: 2; }
+.key { font: 500 13px/1.5 var(--mono); overflow-wrap: anywhere; }
+.all-six { margin-bottom: 24px; }
+.steal { display: grid; gap: 20px; grid-template-columns: repeat(3, 1fr); } .steal li { padding: 24px; display: flex; flex-direction: column; gap: 18px; } .steal button { width: 100%; } .answer { min-height: 60px; } .answer > * + * { margin-top: 10px; } .said { font: 500 21px/1.35 var(--mono); color: var(--red); overflow-wrap: anywhere; }
+@media (max-width: 1000px) { .steal { grid-template-columns: 1fr 1fr; } } @media (max-width: 760px) { .two, .steal, .hops > li { grid-template-columns: 1fr; } }

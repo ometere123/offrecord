@@ -1,0 +1,19 @@
+{
+  "secret": "0x000102030405060708090a0b0c0d0e0f",
+  "code": "000G-40R4-0M30-E209-185G-R38E-1WZX",
+  "claimKey": "0xAa66160f52F236f5f8184c49805F1264002871Ff",
+  "lockKey": "0xd416cc93009d59149c3041586e9915bfdb538c9ce351357d025ad77935853ac7",
+  "lockHash": "0x92087efac546f90887d952fb35b684242aee3231eb0f89416a1cf1e9d73e3341",
+  "inboxSecret": "0xf168ccdd91548c5a8c871bd4b9b757c5e889a1672e774bddef4a2714759a7a8f",
+  "inboxKey": "0xec89340529a001606ea4aa6efc9d2bef0863135132f0363f90a5a3cd27966250",
+  "bound": {
+    "chainId": 97,
+    "contract": "0x00000000000000000000000000000000000000aa",
+    "caseId": 7
+  },
+  "message": "The backdoor was added on 3 March.",
+  "locked": "Commit 9f2c1e, line 88.",
+  "randomness": "n-th call returns the first k bytes of sha256(\"rnd\" + n), n from 0",
+  "envelopeSha256": "0x484cc7f1521fa27a0ed276edb3e9c37de021b4c4b5836b3e7c1a295f3c5dbc99",
+  "envelopeStart": "0x01c37379329e77f2cf77ed3eb1ae6e0d90bf3f5a60d9e01e3f95a35600cc176e3292f2e51fb4fcc6d66db80b795c3f8f2bb8111bf2dc24ed28f9f985b6a927ad470aa3e4ffcbcc510a"
+}

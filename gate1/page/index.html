@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Offrecord: Gate 1 test</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<main>
+<h1>Gate 1 test page</h1>
+<p>This is a test, not the product. It holds no key, asks for no signature and cannot move money.</p>
+
+<h2>Private line</h2>
+<p>Downloads about 5 MB, then opens a line through Nym, tests it and closes it. Allow up to three minutes. Use one tab only.</p>
+<button id="open" disabled>Open a private line</button>
+<p id="state" role="status"></p>
+<ol id="line" aria-live="polite"></ol>
+
+<h2>NoirWallet</h2>
+<p>Laptop only. Your address is checked inside this page. It is never sent anywhere, and the results leave it out.</p>
+<button id="noir">Ask NoirWallet for my address</button>
+<ol id="wallet" aria-live="polite"></ol>
+
+<h2>Left in browser storage</h2>
+<p id="left">Checking</p>
+
+<h2>Results to send back</h2>
+<textarea id="out" rows="20" readonly aria-label="Results"></textarea>
+<button id="copy">Copy results</button>
+</main>
+<script type="module" src="./main.ts"></script>
+</body>
+</html>
